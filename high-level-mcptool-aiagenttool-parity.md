@@ -1,100 +1,126 @@
-# MCP tool and AI Agent tool parity
+# When Sammy asks Toula to read something on Discourse, what is Toula allowed to see?
 
-## 1. Problem and intended outcome
+Sammy is the person asking. Toula is the AI Agent. Toula can read what Sammy can see, subject to any further limits on Toula or the selected tool.
 
-An administrator can give an external MCP client access to Discourse operations that are missing from an AI Agent’s Manage tools list. Where both entry points already support an operation, separate implementations can disagree about which records to return or what a write does.
+Sammy–Toula parity plan v1
 
-Give administrators a local Agent tool for each applicable operation in Discourse’s own `/mcp` catalog. Both callers should run the same Ruby query or action. An administrator can then enable a tool without connecting the site to its own MCP endpoint, granting a second OAuth token or making a network request back to the same application.
+Effective read access = Sammy’s current permissions ∩ Toula’s configured access.
 
-If we start again, I would ship topic and post reads first. I would use the existing category tools as a reference and add approval infrastructure only when a concrete write needs it. Each PR should leave a usable feature on `main`.
+If the tool has no extra restriction, Sammy’s permissions set the limit. A public-only default counts as a restriction. Turning on private reads lets Toula use access Sammy already has. It cannot give Sammy access to another category, tag, post or personal message.
 
-This plan uses [PR #47652](https://github.com/discourse/discourse/pull/47652) as a reference implementation. The appendix describes [that snapshot](https://github.com/discourse/discourse/commit/836cc44cb371b67f29a5b1d500b6f05dc5e47418) against [its main parent](https://github.com/discourse/discourse/commit/5c663932dbd3592a3c63b4dba65880060e8b176f). The proposed batches and policy choices below are recommendations for a fresh implementation.
+## 1. Why start with five existing tools?
 
-## 2. What parity means and what remains different
+Sammy can read a topic in the private Engineering category. In a PM, Sammy asks Toula to find that topic, list its tags and name the category it belongs to.
 
-For the same effective user, audience, inputs and permissions, both entry points should return the same facts or make the same change. If they differ, record the reason and test the difference.
+Today, an administrator can enable private reads for Read topic, Read post and Search. List categories and List tags still use public data. Even Read topic filters the topic’s tags with an anonymous Guardian. Toula can therefore read the discussion and still miss the tag Sammy used to find it.
 
-| Concern | MCP | AI Agent |
+Fix that inconsistency first. The same question should have the same answer across tools with the same configuration. If the administrator deliberately configures different limits, respect each one.
+
+| Tool | Current behaviour | Proposed first change |
 | --- | --- | --- |
-| Availability | Site exposure, plugin availability and OAuth scopes | Enabled plugins, selected tools, Configure options and conversation context |
-| Identity | The OAuth user’s Guardian | The requester’s Guardian, an anonymous Guardian for public reads, or an authorized reviewer for designated staff actions |
-| Business rules | The shared operation controls visibility, ordering, limits and mutations | The same operation receives the effective Guardian |
-| Inputs | Published tool schema and JSON-RPC validation | Provider-compatible definitions and validation before invocation or approval |
-| Results | Existing structured results, text and protocol errors | Evidence that fits the model context, with sensitive fields omitted and useful retry instructions |
-| Confirmation | The MCP tool’s own confirmation and scope requirements | Mandatory or configured human approval where applicable |
+| Read topic | `read_private` controls the topic and posts. Embedded tags use public visibility. | Apply the same read policy to posts, category information and tags. |
+| Read post | `read_private` controls the topic and post-number lookup. | Use the same policy for every locator. |
+| Search | `search_private` controls private results. | Keep the option and apply it to keyword and semantic results. |
+| List categories | Lists unrestricted categories. | Add `read_private`, off by default. Filter parents and subcategories for the effective audience. |
+| List tags | Lists public tags with public topic counts. | Add `read_private`, off by default. Check both names and counts against the permitted topics. |
 
-A workflow can call an eligible Agent tool with its workflow actor. The reference implementation limits built-ins to Time, List categories, List users, Random picker, List tags, Search, Read and Read post. Adding a tool to Manage tools does not add it to this list.
+An existing Agent keeps its saved options. A new option starts off. A site that requires login must still enforce that requirement when a tool asks for public data.
 
-For example, List categories uses `Category.secured(request_context.guardian)` for MCP and `Category.secured(Guardian.new)` for the Agent. The latter returns public categories even when a workflow supplies an authenticated actor. MCP orders up to 500 categories by position and ID. The Agent returns up to 100 rows with column labels. Sharing this scope preserves those separate contracts.
+## 2. What parity means
 
-## 3. Architecture and design decisions
+Sammy can ask an OAuth client or Toula for the same page of a topic. Given the same permissions, filters and page size, both should return the same visible posts in the same order. Both should agree on whether another page exists.
 
-### Where the code belongs
-
-- Keep the MCP server responsible for exposure, scopes, argument parsing and MCP serialization. Keep selection, Configure options, audience checks, approval and model output in Discourse AI.
-- Start with an existing model scope or action. `Category.secured` already expresses the rule for category visibility. A wrapper that only forwards the Guardian adds no business rule.
-- Extract a plain Ruby operation when callers would otherwise duplicate a decision. For example, `TopicReadQuery` can own topic visibility, secured post selection, ordering and the extra row used to detect another page. Keep transport objects and plugin translation keys out of core.
-- Let the owning plugin register its adapters and supply its operation. Check availability again when a saved call runs. Core MCP must work with Discourse AI disabled.
-- Reuse a schema when the accepted inputs match. For a new shared contract, put the definition beside the operation or in its owning plugin. Convert it to each provider’s supported format at the boundary. The reference PR also imports some MCP schema constants directly, including the one for Get category.
-- Remove the old Agent implementation in the same PR that switches both callers, once the tests cover the behaviour existing callers rely on. Retain a thin adapter for each response format.
-
-### Who can act and who can see the result
-
-The bot generates a reply. The requester supplies the authority for a personal write. The reviewer decides whether the proposal can proceed. A moderation tool can explicitly require the reviewer’s own authority. Record these roles separately. A person’s permission to read a record does not automatically extend to everyone who can see the bot’s reply.
-
-### Proposed merge order
-
-| PR | Deliverable | Reason for the boundary |
+| Decision | Discourse MCP | Toula |
 | --- | --- | --- |
-| 1 | Extend Read and Read post. Cover topic pages, selected posts and both exact-post locators. | Prove the query, Guardian, compatibility and response rules with existing tool selections. |
-| 2 | Add topic and post search, listings, replies, recent posts, view statistics, category and tag reads, events and documentation reads. | Reuse the forum read policy and check ranking and pagination together. |
-| 3 | Add private messages, drafts, bookmarks, notifications, profile, group, Chat and staff reads. | Establish the audience rules for personal and staff data before enabling writes. |
-| 4 | Add requester attribution, review visibility and replay checks with one complete PM reply action. | Exercise approval, rejection and safe continuation end to end. |
-| 5 | Add forum, personal and Chat writes, uploads, voting, reactions, solutions and documentation edits. | Reuse the approval path. Check the resulting records and ordinary browser behaviour. |
-| 6 | Add moderation, group, category, tag-group and account administration. | Review staff authority, target identity and privilege grants together. |
-| 7 | Add settings, reports, setup and source tools, Data Explorer, themes and webhooks. | Isolate administrator access and background work that can affect external systems. |
+| Can the caller use the tool? | Check site exposure, plugin availability and OAuth scopes. | Check that the Agent has the tool selected and the feature is available. |
+| Who can read the record? | Use the OAuth user’s Guardian. | Start with Sammy’s Guardian and apply the Agent and tool limits. |
+| Who receives the result? | Return it to the authorized client. | Check the conversation audience before passing private information to the model. |
+| How does the caller receive it? | Keep the published schema, structured result and errors. | Return enough evidence for an answer within the model’s context budget. |
 
-Split a shared prerequisite out when it changes existing browser behaviour or requires a separate rollout. For example, a webhook reservation needs its own retry and recovery tests. An unrelated browser defect can ship independently. Keep tool discovery, token benchmarking and the Manage tools layout outside this plan.
+### Who else can see Toula’s answer?
 
-## 4. Worked examples
+Sammy’s ability to read Engineering does not give everyone in a public topic the same access. For the first PR, I propose allowing private forum results only in a conversation limited to Sammy and the authorized Agent. In a shared conversation, use public results that Sammy can see. If the tool needs personal data, ask Sammy to continue privately.
 
-### Read a page of a topic
+| Sammy can see Engineering | Tool permits private reads | Conversation | Expected result |
+| --- | --- | --- | --- |
+| Yes | Yes | Private with Toula | Toula can use Engineering content. |
+| Yes | No | Private with Toula | Toula uses public content only. |
+| No | Yes | Private with Toula | Engineering stays out of the results. |
+| Yes | Yes | Public topic | Toula leaves Engineering content out of the model context and reply. |
 
-Use a topic with posts 1 through 4. Post 2 is a staff whisper. A regular member asks for two posts starting at 1. With the same visible records, both paths should return posts 1 and 3 and indicate that post 4 remains. A caller can continue at 4. The hidden row consumes no page slot.
+Apply this policy to excerpts, category paths, counts, URLs and tool progress messages. If someone joins during generation, recheck the audience before sending the next protected update or saving the reply.
 
-| Step | MCP | Agent or eligible workflow |
+## 3. How to implement it
+
+Resolve the read policy once in Discourse AI. Each tool supplies its existing option and the conversation context. Use Sammy’s current Guardian for permitted private reads. For public-only results, enforce public visibility as well as any limits that apply to Sammy. A missing requester must never turn a personal read into a system-user read.
+
+Keep the operation in the part of Discourse that owns the data. For example, `Category.secured(guardian)` already selects visible categories. A separate query class earns its place when it owns additional shared rules, such as ordering visible posts and checking for the next page.
+
+The MCP adapter parses the request, checks scopes and formats the response. The Agent adapter applies selection, Configure options, audience and approval rules. Both call a local Ruby operation. A site can use the built-in Agent tools without connecting an OAuth client back to its own `/mcp` endpoint. Core MCP must still run with Discourse AI disabled.
+
+### Permission, authorship and approval
+
+For each write, ask three questions. Whose permissions authorize it? Whose name appears in the history? Who must confirm it?
+
+| Behaviour | Example | Who authorizes it and who acts? |
 | --- | --- | --- |
-| Dispatch | `DiscourseMcp::Server#call_tool(params)` checks catalog policy, scopes and schema. | `DiscourseAi::Agents::Bot#invoke_tool(tool, context, &update_blk)` invokes the selected tool. A workflow enters through `WorkflowTool#invoke(arguments, actor:, llm: nil)`. |
-| Adapter | `DiscourseMcp::Tools::GetTopic.call(arguments:, request_context:)` uses `request_context.guardian`. | `DiscourseAi::Agents::Tools::Read#invoke` resolves the configured read Guardian. The workflow creates a `BotContext` with `user: actor, guardian: actor.guardian`. |
-| Target check | For a PM, check the additional read scope. | For a paged PM read, check the conversation audience and the requester’s target membership. |
-| Return | Serialize topic fields, posts and page metadata. | Format bounded post evidence for the model. Preserve the existing unpaged call shape. |
+| Configurable forum read | Read a topic | Sammy’s access, narrowed by the configured read policy. |
+| Personal read | List bookmarks | Sammy sees Sammy’s own bookmarks in an eligible private conversation. |
+| Requester write | Save a draft | Sammy owns the draft. Toula’s account gets no copy. |
+| Agent write | Edit a post | The existing tool checks the context user’s authority and records Toula as editor. |
+| Reviewer decision | Suspend a user | The authorized human reviewer decides and acts under their own account. |
 
-Both adapters call this Ruby method. The block lets each adapter apply its target-specific policy before the query loads posts.
+Preserve existing attribution unless a specific product decision changes it. Approval alone must never transfer a personal action to another account. The proposed read rule does not settle which writes require confirmation.
+
+### Seven proposed PRs
+
+Start each batch from current `main`. Reuse relevant parts of [PR #47652](https://github.com/discourse/discourse/pull/47652) after checking the behaviour of each caller. Each batch should be independently usable.
+
+| PR | Scope | What must work before we move on? |
+| --- | --- | --- |
+| 1 | Align the five existing forum readers. | Sammy’s Engineering example passes with private reads on and off, including tags in a topic result. |
+| 2 | Share forum queries and add missing topic, post, directory, tag, event and documentation reads. | Both entry points agree on visible facts, ranking and paging for equivalent requests. |
+| 3 | Add personal reads, including drafts, bookmarks, notifications, PMs and Chat. | Toula can retrieve Sammy’s data privately and withhold it from a wider audience. |
+| 4 | Establish requester attribution and approval with one PM reply. | The right person can inspect, approve or reject the text. A retry cannot post it twice. |
+| 5 | Add forum and personal writes, uploads, Chat, voting, reactions, solutions and documentation edits. | The expected account owns the change. Existing browser drafts survive unrelated writes. |
+| 6 | Add moderation, group, category, tag-group and account administration. | Each decision uses current staff or group authority and the intended target. |
+| 7 | Add settings, reports, setup, source, Data Explorer, themes and webhooks. | Admin operations enforce current permissions and record the outcome of deferred work. |
+
+When a change affects ordinary browser behaviour, explain which shared rule requires it and test that path separately. Keep unrelated fixes, tool discovery, token benchmarking and the Manage tools layout outside these batches.
+
+## 4. Two worked examples
+
+### Sammy asks for the first two posts in a topic
+
+Topic 42 contains posts 1 to 4. Post 2 is a staff whisper. Sammy cannot see whispers. With identical access, MCP and Toula should return posts 1 and 3. The next page starts at 4. The whisper uses no page slot.
+
+| Entry point | How it reaches the query |
+| --- | --- |
+| MCP | `DiscourseMcp::Server#call_tool(params)` dispatches to `DiscourseMcp::Tools::GetTopic.call(arguments:, request_context:)`. The adapter passes `request_context.guardian` and checks the extra PM read scope if needed. |
+| Agent reply | `DiscourseAi::Agents::Bot#invoke_tool(tool, context, &update_blk)` runs `DiscourseAi::Agents::Tools::Read#invoke`. The tool resolves Sammy’s read policy and checks the target conversation. |
+| Workflow | `WorkflowTool#invoke(arguments, actor:, llm: nil)` builds a `BotContext` with `user: actor, guardian: actor.guardian`. The selected reader applies its own restrictions to that actor. |
+
+The reference query accepts the effective Guardian. Its block lets each caller apply its additional PM check before loading posts.
 
 ```ruby
-TopicReadQuery.call(
-  topic_id: 42,
-  guardian: guardian,
-  limit: 2,
-  start_post_number: 1
-) do |topic|
+TopicReadQuery.call(topic_id: 42, guardian: guardian, limit: 2, start_post_number: 1) do |topic|
   # the caller checks its PM policy here
 end
 ```
 
-The query uses `Post.secured(guardian)`, orders by post number and fetches one extra visible row. The alternative selection modes use `TopicPostSelectionQuery`. Exact post reads use `PostReadQuery`.
+`Post.secured(guardian)` filters the rows before ordering and fetching one extra post. MCP returns page metadata. Toula receives bounded evidence for the reply. Selected posts use `TopicPostSelectionQuery` and exact post lookups use `PostReadQuery`. Apply the same access decision to all three paths.
 
-[Shared topic query](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/lib/topic_read_query.rb#L10) · [Agent Read](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/plugins/discourse-ai/lib/agents/tools/read.rb#L137)
+[Topic query](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/lib/topic_read_query.rb#L10) · [Agent Read](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/plugins/discourse-ai/lib/agents/tools/read.rb#L137)
 
-### Approve a reply to a private message
+### Sammy asks Toula to reply to a different PM
 
-A staff member asks the Agent in a private conversation to reply to a different PM. The source conversation controls who can review the request and receive the follow-up. The destination PM controls who will receive the text.
+Assume Sammy is a staff member eligible to confirm a personal action in the reference PR. Sammy asks Toula privately to reply to post 3 in a project PM. The conversation with Toula determines who may inspect the proposal. The project PM determines who receives the outgoing message.
 
-1. `ReplyPrivateMessage#validation_error` checks the requester, optional author, destination access, posting permission and selected parent. The reference tool requires the staff requester to approve this personal action.
-2. The Agent stores the proposed text, destination, parent identity and current recipient and group IDs. The reviewer must be able to inspect the outgoing message. A Chat notice links to the full proposal when an inline preview is unsuitable.
-3. `ReviewableAiToolAction#perform_approve(performed_by, args)` verifies the human reviewer and source access. It restores the requester’s context and checks the current Agent, tool selection and options. Rejection ends the proposal without posting.
-4. The tool calls the shared operation below. Under the posting lock, it checks current membership, permission, the selected parent and any new recipients. An expanded audience requires a new proposal.
-5. Record the outcome before starting the follow-up. `Jobs::ResumeAiToolApproval` rechecks the source audience. A cancelled or failed follow-up must never repeat the write.
+1. `ReplyPrivateMessage#validation_error` checks Sammy’s identity, access, posting permission and selected parent post.
+2. Toula shows the outgoing text and destination. The proposal records the parent, recipients and groups. If Chat cannot show the full proposal safely, it links to the review queue.
+3. `ReviewableAiToolAction#perform_approve(performed_by, args)` checks the reviewer, restores Sammy’s context and rechecks the Agent and its options. Rejection ends the proposal without sending the message.
+4. The operation checks current membership, posting permission, the parent and the audience under the posting lock. If a new recipient joined, ask Sammy to review the new audience.
+5. Record the result before resuming the conversation. `Jobs::ResumeAiToolApproval` checks who can receive the follow-up. A failed follow-up must never repeat the write.
 
 ```ruby
 PrivateMessageActions.reply!(
@@ -109,90 +135,247 @@ PrivateMessageActions.reply!(
 end
 ```
 
-The MCP adapter requires `Scopes::PRIVATE_MESSAGES_WRITE`, verifies the optional author and calls the same operation with `request_context.guardian`. It uses the default `requester_only: false` and returns the new post identifiers directly. The Agent’s approval record belongs to the Agent path.
+MCP checks `Scopes::PRIVATE_MESSAGES_WRITE` and the optional author. It calls the same method with `request_context.guardian` and the default `requester_only: false`. The client receives the new post identifiers. The human approval record belongs to the Agent flow.
 
-[PM operation](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/app/services/private_message_actions.rb#L61) · [Agent PM reply](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/plugins/discourse-ai/lib/agents/tools/reply_private_message.rb#L46) · [MCP PM reply](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/lib/discourse_mcp/tools/private_messages.rb#L227)
+[Shared PM operation](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/app/services/private_message_actions.rb#L61) · [Agent reply](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/plugins/discourse-ai/lib/agents/tools/reply_private_message.rb#L46) · [MCP reply](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/lib/discourse_mcp/tools/private_messages.rb#L227)
 
-## 5. Coverage and compatibility
+## 5. How to use the comparison during review
 
-The [catalog map](#catalog-map) tracks the reference implementation by capability. Count each registration once, even if it has an alias. Check the actual catalog for each enabled plugin and site configuration before claiming full parity.
+Find the affected rows in the [tool comparison](#tool-comparison). Check the current behaviour against the named baseline. If the proposed behaviour changes a permission, default or author, explain why in the PR. When a batch merges, update the baseline and move the verified behaviour into “AI Agent (now)”. Keep an unresolved decision visible until someone makes it.
 
-Use verb–noun labels in Manage tools. Prefer `discourse_<verb>_<noun>` for new matching contracts. Track the saved Agent selector, model function name and MCP identifier separately. For example, the existing `Read` class emits `read` and accepts `discourse_read_topic` as a legacy name.
+Use verb–noun labels in Manage tools and a common identifier where the contracts match. Preserve saved selectors, historical model calls, workflow references and remote MCP selections. For example, the reference Agent class `Read` emits `read` and accepts `discourse_read_topic` as an alias.
 
-- Resolve an exact current name before a legacy alias. Test old workflow references, historical model calls, custom tools and explicit remote selections. An alias must not hide a different selected tool.
-- Keep the same MCP exposure policy for both names. Publish canonical metadata for older clients and avoid duplicate entries in Manage tools.
-- Use aliases when a name changes and the arguments still mean the same thing. No data migration is needed for those names. If stored data cannot identify the intended tool, provide a repair path before enforcing new validation on unrelated saves.
-- Preserve Configure options and existing approval choices. If a pending approval lacks an immutable target required for safe execution, explain how to reject and recreate it. Never infer the target from a recycled username.
+An alias is enough when the arguments retain their meaning. Resolve an exact current name first so an alias cannot hide a custom tool. Keep both MCP names under one exposure policy. If stored data is ambiguous, provide a repair path. A pending approval that cannot identify its target needs a fresh proposal.
 
-## 6. Risks, verification and outstanding decisions
+Workflows keep their existing built-in list of Time, List categories, List users, Random picker, List tags, Search, Read and Read post. Tool selection in Manage tools does not automatically expand that list. Scheduled reports and moderation automations need explicit actors and audience rules of their own.
 
-### What to verify for each batch
+## 6. Verification and decisions still open
 
-| Risk | Acceptance check |
+### How do we know the policy works?
+
+- Use the same fixtures through MCP dispatch and the selected Agent tool. Compare visible IDs, ordering, page boundaries, errors and resulting records. Assert each surface’s output format separately.
+- Run the Engineering example with a member and a non-member. Include a restricted subcategory, a hidden tag, a shared draft and a deleted post. Check that names and counts respect the same policy.
+- Check login-required sites, a private PM, a shared conversation and a change in membership during generation. Verify what reaches the model as well as what appears in the reply.
+- Change the actor’s access, the target or the Agent’s configuration while an approval is pending. Check authorship, rejection, retries and the recorded result.
+- Run core MCP with AI disabled. Enable the relevant plugins and check the existing browser paths. Select the tool in Manage tools and use a live PM to verify that Toula calls it. Repeat an eligible read through a workflow.
+
+The reference merge passed 1,684 core, 1,595 plugin and 14 browser examples locally. Each new batch needs its own evidence. Record the revision, fixture and outcome. Identify skipped live checks and measure suspected performance costs before changing the design.
+
+### Which decisions still need agreement?
+
+| Decision | Recommendation for discussion |
 | --- | --- |
-| Different facts or paging | Use the same fixtures through MCP dispatch and the Agent’s selected tool. Compare visible IDs, order, cursors, errors and state changes. Assert each response format separately. |
-| Excess visibility | Exercise anonymous and login-required sites, private categories, shared drafts, whispers, deleted posts, PM membership and Chat scopes. Test the same target from a shared and a private conversation. |
-| Wrong actor or stale approval | Change access, target identity, audience or tool configuration before approval. Check the author, reviewer, resulting records and the rejected path. |
-| Duplicate effects | Simulate rollback and interrupted jobs. Verify that a retry cannot repeat an approved write and that uncertain external delivery remains visible to staff. |
-| Regression outside Agents | Run core MCP with AI disabled, then the relevant plugin and browser tests. Check existing browser drafts, notifications and ordinary posting where shared code changed. |
-| Broken wiring | Select the tool in Manage tools, use a live PM, inspect the recorded call and check the reply. Repeat a supported read through a workflow. |
-
-The reference merge passed 1,684 core, 1,595 plugin and 14 browser examples locally. Those totals cover the suites run on that revision. A live PM, provider-specific requests and production-scale timings need separate evidence. Record the revision, fixture, result and any skipped checks for each new batch.
-
-Treat a reproducible regression, incorrect attribution, unintended disclosure or a credible path to data loss as a release blocker for the affected operation. For a performance concern, record the workload, query count and timing before changing the design. Track inherited issues separately when the new feature does not depend on them.
-
-### Decisions to settle before the affected batch
-
-| Question | Reference behaviour | Recommended starting policy |
-| --- | --- | --- |
-| Who can read a target PM? | Older selectors can use administrator visibility. Newer selectors require membership. | Require membership for every Agent locator. Document the change for existing administrators. |
-| What does Hot mean? | Agent Hot uses native Hot. MCP Hot returns daily Top. | Keep the published MCP behaviour until clients have a documented transition to native Hot. |
-| Should Chat reads mark a channel viewed? | MCP tracks views. Agent reads leave them alone. | Make both reads side-effect-free after reviewing existing MCP client expectations. |
-| Which group additions need approval? | The reference checks trust grants, categories, MCP scopes and tag permissions. | Require approval for all membership grants, including approval of pending requests. This also covers permissions granted through site settings. |
-| Which changes belong in core? | The reference includes changes to browser posting, drafts, notifications and webhook recovery. | Require a concrete shared rule and a regression test for each change to an existing browser path. |
+| Can a regular member confirm a personal write? | Give Sammy a private confirmation path. The reference staff queue requires a staff requester for these approvals. |
+| Can an administrator read a PM they have not joined? | Require membership for every Agent locator. Document the change to legacy administrator reads. |
+| Should every membership grant require confirmation? | Include direct additions and approved requests. Group-valued site settings can confer privileges too. |
+| What does Hot mean? | Use native Hot for the Agent. Document a transition before changing MCP’s daily Top behaviour. |
+| Should reading Chat update the browser’s view state? | Prefer side-effect-free reads after checking existing MCP client expectations. |
+| Should Toula edit a post that Sammy created through the Agent? | Preserve Toula’s existing edit attribution until we explicitly decide to change it. |
 
 ## 7. Appendix
 
-The following inventory and diagrams describe the reference PR. The deployment and component views show the shared application. Workflow eligibility and approval policy still depend on the selected tool.
+The comparison uses [main at 500c269](https://github.com/discourse/discourse/commit/500c2690b450fecc389b4144f1adf8fa546b66ae) for today’s behaviour. The implementation inventory, Ruby operation map and diagrams describe [the reference PR at 836cc44](https://github.com/discourse/discourse/commit/836cc44cb371b67f29a5b1d500b6f05dc5e47418). The proposed first PR changes the read policy shown in that snapshot.
 
-### Feature inventory
+### Tool comparison
+
+Each row represents one MCP registration. The MCP column gives the published identifier and required OAuth scope on the baseline. A target such as a PM can require additional scopes. All calls use the OAuth user and require the applicable scopes. The Agent columns describe local built-in capabilities. “No direct equivalent” leaves room for related tools with a different contract.
+
+“Configurable read” means public by default with an option to use Sammy’s permitted private access. “Sammy writes” identifies the account that acts. Individual tools can still require approval. The recommendations below apply to interactive conversations.
+
+#### Forum reads and discovery
+
+| Tool | MCP | AI Agent (now) | AI Agent (suggested) |
+| --- | --- | --- | --- |
+| List categories | `discourse_category_list`<br>`mcp:content:read` | Public categories only. | Add configurable reads for parents and subcategories. |
+| List tags | `discourse_tag_list`<br>`mcp:content:read` | Public tags and public topic counts only. | Add configurable reads for tag names and counts. |
+| Read topic | `discourse_read_topic`<br>`mcp:content:read` | Read uses `read_private`. Embedded tags stay public. | Use one policy for topic, posts and tags. Add paging. |
+| Read post | `discourse_read_post`<br>`mcp:content:read` | Read post uses topic ID and post number with `read_private`. | Add post ID lookup. Apply one policy to both locators. |
+| Read selected topic posts | `discourse_read_topic_posts`<br>`mcp:content:read` | Read accepts post numbers. Other selection modes are missing. | Extend Read with selection modes under the same policy. |
+| Search topics | `discourse_search`<br>`mcp:content:read` | Search uses `search_private` for general forum search. | Keep Search settings. Add topic results under the same policy. |
+| Search posts | `discourse_search_posts`<br>`mcp:content:read` | Search can find posts. No dedicated post search contract. | Add configurable post search. Check PM access separately. |
+| List topics | `discourse_topic_list`<br>`mcp:content:read` | No direct equivalent. | Configurable read. |
+| Filter topics | `discourse_filter_topics`<br>`mcp:content:read` | No direct equivalent. | Configurable read. Use native Hot for Toula. |
+| Get post replies | `discourse_get_post_replies`<br>`mcp:content:read` | No direct equivalent. | Configurable read. |
+| List latest posts | `discourse_list_latest_posts`<br>`mcp:content:read` | No direct equivalent. | Configurable read. |
+| Get topic view stats | `discourse_get_topic_view_stats`<br>`mcp:content:read` | No direct equivalent. | Configurable read. |
+| Search tag groups | `discourse_search_tag_groups`<br>`mcp:content:read` | No direct equivalent. | Configurable read. |
+| List directory items | `discourse_list_directory_items`<br>`mcp:content:read` | List users supports lookup, without directory ranking. | Configurable read. |
+| Get user | `discourse_get_user`<br>`mcp:content:read` | No direct equivalent. | Configurable read. |
+| Get user summary | `discourse_get_user_summary`<br>`mcp:content:read` | No direct equivalent. | Configurable read. |
+| List user actions | `discourse_list_user_actions`<br>`mcp:content:read` | No direct equivalent. | Configurable read. |
+| List user posts | `discourse_list_user_posts`<br>`mcp:content:read` | No direct equivalent. | Configurable read. |
+| List events | `discourse_calendar_event_list`<br>`discourse-calendar:read` | No direct equivalent. | Configurable read. |
+| Read documentation index | `discourse_documentation_index_read`<br>`discourse-doc-categories:read_index` | No direct equivalent. | Configurable read. |
+
+#### Personal data and Chat
+
+| Tool | MCP | AI Agent (now) | AI Agent (suggested) |
+| --- | --- | --- | --- |
+| Get current user | `discourse_current_user_get`<br>`mcp:profile:read` | No direct equivalent. | Identify Sammy in a private conversation. |
+| Get draft | `discourse_get_draft`<br>`mcp:drafts:read` | Draft reference serves a different purpose. | Read Sammy’s own draft privately. |
+| List bookmarks | `discourse_bookmark_list`<br>`mcp:content:read` | No direct equivalent. | Return Sammy’s visible bookmarks privately. |
+| List notifications | `discourse_notification_list`<br>`mcp:content:read` | No direct equivalent. | Return Sammy’s visible notifications privately. |
+| List private messages | `discourse_list_private_messages`<br>`mcp:private-messages:read` | No direct equivalent. | List Sammy’s permitted mailboxes privately. |
+| Read private message | `discourse_read_private_message`<br>`mcp:private-messages:read` | No direct equivalent. | Require Sammy’s membership and a private conversation. |
+| List Chat channels | `chat_channel_list`<br>`chat:read` | No direct equivalent. | Private read as Sammy. |
+| Get Chat messages | `discourse_get_chat_messages`<br>`chat:read` | No direct equivalent. | Use Sammy’s channel access without marking messages read. |
+| Save draft | `discourse_save_draft`<br>`mcp:drafts:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
+| Delete draft | `discourse_delete_draft`<br>`mcp:drafts:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
+| Update user | `discourse_update_user`<br>`mcp:profile:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
+| Set user status | `discourse_user_status_set`<br>`mcp:content:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
+| Upload file | `discourse_upload_file`<br>`mcp:content:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
+| Create private message | `discourse_create_private_message`<br>`mcp:private-messages:write` | No direct equivalent. | Sammy sends after confirming the text and recipients. |
+| Reply private message | `discourse_reply_private_message`<br>`mcp:private-messages:write` | No direct equivalent. | Sammy sends after confirmation. Recheck recipients. |
+| Invite to private message | `discourse_invite_to_private_message`<br>`mcp:private-messages:write` | No direct equivalent. | Sammy confirms the invitation and destination. |
+| Create Chat message | `chat_message_create`<br>`chat:write` | No direct equivalent. | Sammy sends. Preserve unrelated composer drafts. |
+
+#### Forum writes and documentation
+
+| Tool | MCP | AI Agent (now) | AI Agent (suggested) |
+| --- | --- | --- | --- |
+| Create topic | `discourse_create_topic`<br>`mcp:content:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
+| Create post | `discourse_create_post`<br>`mcp:content:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
+| Update topic | `discourse_update_topic`<br>`mcp:content:write` | Separate title, category and tag tools cover parts of this action. | Sammy writes. Apply the Agent approval setting. |
+| Update post | `discourse_update_post`<br>`mcp:content:write` | Edit post records Toula as editor. | Keep Toula as editor and verify permission before writing. |
+| Close or reopen topic | `discourse_set_topic_closed`<br>`mcp:moderation:write` | Close topic records Toula as actor. | Keep Toula as actor and recheck topic permissions. |
+| Pin or unpin topic | `discourse_set_topic_pin`<br>`mcp:moderation:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
+| Delete or restore post | `discourse_post_set_deleted`<br>`mcp:content:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
+| Mark or unmark solution | `discourse_solved_solution_set`<br>`discourse-solved:write` | Mark as solved uses the current or approving user. | Keep the current actor for direct and approved calls. |
+| Set topic vote | `discourse_topic_voting_vote_set`<br>`discourse-topic-voting:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
+| Toggle post reaction | `discourse_reactions_post_reaction_set`<br>`discourse-reactions:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
+| List unindexed documentation topics | `discourse_documentation_index_list_unindexed_topics`<br>`discourse-doc-categories:read_index` | No direct equivalent. | Check Sammy’s documentation permissions privately. |
+| Edit documentation index | `discourse_documentation_index_patch`<br>`discourse-doc-categories:write_index` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+
+#### Moderation and accounts
+
+| Tool | MCP | AI Agent (now) | AI Agent (suggested) |
+| --- | --- | --- | --- |
+| Get review queue count | `discourse_get_review_queue_count`<br>`mcp:moderation:read` | List reviewables provides queue context. | Use Sammy’s review queue access privately. |
+| List reviewables | `discourse_list_reviewables`<br>`mcp:moderation:read` | List reviewables uses the context user’s queue permissions. | Use Sammy’s queue access privately. Keep authorized triage separate. |
+| List reviewable topics | `discourse_list_reviewable_topics`<br>`mcp:moderation:read` | No direct equivalent. | Use Sammy’s review queue access privately. |
+| Get reviewable | `discourse_get_reviewable`<br>`mcp:moderation:read` | List reviewables returns queue summaries. | Use Sammy’s review queue access privately. |
+| Perform reviewable action | `discourse_perform_reviewable_action`<br>`mcp:moderation:write` | Toula acts with the context user’s queue permissions. | Keep Toula as actor. Preserve human-only decisions. |
+| Get user moderation summary | `discourse_get_user_moderation_summary`<br>`mcp:moderation:read` | No direct equivalent. | Use Sammy’s review queue access privately. |
+| Get post revision | `discourse_get_post_revision`<br>`mcp:moderation:read` | No direct equivalent. | Use Sammy’s review queue access privately. |
+| Suspend user | `discourse_suspend_user`<br>`mcp:moderation:write` | Human reviewer acts after mandatory approval. | An authorized human reviewer acts after approval. |
+| Unsuspend user | `discourse_unsuspend_user`<br>`mcp:moderation:write` | No direct equivalent. | An authorized human reviewer acts after approval. |
+| Silence user | `discourse_silence_user`<br>`mcp:moderation:write` | Human reviewer acts after mandatory approval. | An authorized human reviewer acts after approval. |
+| Unsilence user | `discourse_unsilence_user`<br>`mcp:moderation:write` | No direct equivalent. | An authorized human reviewer acts after approval. |
+| List user accounts | `discourse_list_users`<br>`mcp:users:read` | List users has different filters and output. | Check Sammy’s staff permissions privately. |
+| Create user account | `discourse_create_user`<br>`mcp:users:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Manage user activation | `discourse_manage_user_activation`<br>`mcp:users:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+
+#### Groups, categories and tags
+
+| Tool | MCP | AI Agent (now) | AI Agent (suggested) |
+| --- | --- | --- | --- |
+| List groups | `discourse_list_groups`<br>`mcp:groups:read` | No direct equivalent. | Use Sammy’s group permissions privately. |
+| Get group | `discourse_get_group`<br>`mcp:groups:read` | No direct equivalent. | Use Sammy’s group permissions privately. |
+| List group members | `discourse_list_group_members`<br>`mcp:groups:read` | No direct equivalent. | Use Sammy’s group permissions privately. |
+| List group posts | `discourse_list_group_posts`<br>`mcp:groups:read` | No direct equivalent. | Use Sammy’s group permissions privately. |
+| List group membership requests | `discourse_list_group_membership_requests`<br>`mcp:groups:read` | No direct equivalent. | Use Sammy’s group permissions privately. |
+| Create group | `discourse_create_group`<br>`mcp:groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Update group | `discourse_update_group`<br>`mcp:groups:write` | No direct equivalent. | Sammy writes. Confirm changes to privileges and admission. |
+| Delete group | `discourse_delete_group`<br>`mcp:groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Manage group members | `discourse_manage_group_members`<br>`mcp:groups:write` | No direct equivalent. | Sammy writes. Confirm every grant under the proposed policy. |
+| Invite group members | `discourse_invite_group_members`<br>`mcp:groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Manage group owners | `discourse_manage_group_owners`<br>`mcp:groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Manage group membership | `discourse_manage_group_membership`<br>`mcp:groups:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
+| Handle group membership request | `discourse_handle_group_membership_request`<br>`mcp:groups:write` | No direct equivalent. | Sammy decides on the selected request. Confirm grants. |
+| Get category | `discourse_get_category`<br>`mcp:categories:read` | Private category settings lookup with management rights. | Keep the private management check. |
+| Create category | `discourse_create_category`<br>`mcp:categories:write` | Sammy directly or the reviewer after approval. | Keep the current actor for direct and approved calls. |
+| Update category | `discourse_update_category`<br>`mcp:categories:write` | Sammy directly or the reviewer after approval. | Keep the current actor for direct and approved calls. |
+| Delete category | `discourse_delete_category`<br>`mcp:categories:write` | Sammy directly or the reviewer after approval. | Keep the current actor for direct and approved calls. |
+| List tag groups | `discourse_list_tag_groups`<br>`mcp:tag-groups:read` | No direct equivalent. | Check Sammy’s tag management rights privately. |
+| Get tag group | `discourse_get_tag_group`<br>`mcp:tag-groups:read` | No direct equivalent. | Check Sammy’s tag management rights privately. |
+| Create tag group | `discourse_create_tag_group`<br>`mcp:tag-groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Update tag group | `discourse_update_tag_group`<br>`mcp:tag-groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Delete tag group | `discourse_delete_tag_group`<br>`mcp:tag-groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+
+#### Site administration and Data Explorer
+
+| Tool | MCP | AI Agent (now) | AI Agent (suggested) |
+| --- | --- | --- | --- |
+| List site settings | `discourse_list_site_settings`<br>`mcp:site-settings:read` | Search settings and Read site setting cover parts of this lookup. | Use Sammy’s admin access privately. |
+| Update site setting | `discourse_update_site_setting`<br>`mcp:site-settings:write` | Change site setting already supports reviewed changes. | Require admin rights and approval. Preserve plugin vetoes. |
+| List reports | `discourse_list_reports`<br>`mcp:reports:read` | No direct equivalent. | Check Sammy’s staff permissions privately. |
+| Get report | `discourse_get_report`<br>`mcp:reports:read` | No direct equivalent. | Check Sammy’s staff permissions privately. |
+| Get setup guide | `discourse_get_setup_guide`<br>`mcp:site-settings:read` | No direct equivalent. | Use Sammy’s admin access privately. |
+| Get source version | `discourse_source_version`<br>`mcp:repository:read` | No direct equivalent. | Use Sammy’s admin access privately. |
+| Read source | `discourse_read_source`<br>`mcp:repository:read` | No direct equivalent. | Use Sammy’s admin access privately. |
+| Search source | `discourse_search_source`<br>`mcp:repository:read` | No direct equivalent. | Use Sammy’s admin access privately. |
+| List authoring guides | `discourse_list_authoring_guides`<br>`mcp:repository:read` | No direct equivalent. | Use Sammy’s admin access privately. |
+| Read authoring guide | `discourse_read_authoring_guide`<br>`mcp:repository:read` | No direct equivalent. | Use Sammy’s admin access privately. |
+| Get query | `discourse_get_query`<br>`mcp:data-explorer:read` | No direct equivalent. | Use Sammy’s admin access privately. |
+| Run query | `discourse_run_query`<br>`mcp:data-explorer:read` | No direct equivalent. | Check Sammy’s permission to run this query privately. |
+| Create query | `discourse_create_query`<br>`mcp:data-explorer:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Update query | `discourse_update_query`<br>`mcp:data-explorer:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Delete query | `discourse_delete_query`<br>`mcp:data-explorer:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+
+#### Themes and webhooks
+
+| Tool | MCP | AI Agent (now) | AI Agent (suggested) |
+| --- | --- | --- | --- |
+| List themes | `discourse_list_themes`<br>`mcp:themes:read` | Appearance tools cover a different workflow. | Use Sammy’s admin access privately. |
+| Get theme | `discourse_get_theme`<br>`mcp:themes:read` | No direct equivalent. | Use Sammy’s admin access privately. |
+| Create theme | `discourse_create_theme`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Update theme | `discourse_update_theme`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Delete theme | `discourse_delete_theme`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Install theme | `discourse_install_theme`<br>`mcp:themes:write` | Install popular theme covers a limited selection. | Admin requester confirms the source. Execute in the background. |
+| Sync remote theme | `discourse_sync_remote_theme`<br>`mcp:themes:write` | No direct equivalent. | Admin requester confirms the remote. Execute in the background. |
+| Set theme code | `discourse_set_theme_code`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Upload theme asset | `discourse_upload_theme_asset`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Update theme setting | `discourse_update_theme_setting`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Update theme translations | `discourse_update_theme_translations`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| List webhooks | `discourse_list_webhooks`<br>`mcp:webhooks:read` | No direct equivalent. | Use Sammy’s admin access privately. |
+| Get webhook | `discourse_get_webhook`<br>`mcp:webhooks:read` | No direct equivalent. | Use Sammy’s admin access privately. |
+| List webhook deliveries | `discourse_list_webhook_events`<br>`mcp:webhooks:read` | No direct equivalent. | Use Sammy’s admin access privately. |
+| Create webhook | `discourse_create_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Update webhook | `discourse_update_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Delete webhook | `discourse_delete_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Ping webhook | `discourse_ping_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Redeliver webhook event | `discourse_redeliver_webhook_event`<br>`mcp:webhooks:write` | No direct equivalent. | Admin requester confirms one delivery. Record the outcome. |
+
+### Reference feature inventory
+
+These 25 items describe the scope of PR #47652. The seven proposed PRs above group the work by the decisions each change depends on.
 
 #### Forum and personal tools
 
-1. Topic and post reads. Extends the existing `Read` and `ReadPost` tools with paged topic reads, selected posts, and exact post IDs. Adds reply lookup, recent posts, and topic view statistics. Shared queries apply visibility and paging rules.
-2. Topic listings and search. Adds topic listings, filtered listings, and separate topic and post search. The existing Agent Search uses the conversation’s read boundary. Agent Hot uses native hot ranking, while MCP retains daily-top ranking for its existing Hot option.
-3. Topic and post writes. Adds topic creation, replies, metadata updates, pinning, and post deletion and recovery. Existing edit and close tools use the shared write paths. These paths recheck access at the mutation boundary and apply the relevant rate limits, concurrency controls, and approval rules.
-4. Categories. Updates the existing category detail and write tools to use shared category operations. Permission labels and subcategory counts follow the requester’s visibility. Delete approvals bind the category’s expected name.
-5. Tags and tag groups. Updates the existing tag listing and adds tag-group search, listing, detail, creation, updates, and deletion. The operations honor tagging availability and group visibility.
-6. Private messages. Adds mailbox listing, conversation reads, PM creation, replies, and invitations. Agent PM writes use the requester’s identity. Approvals bind recipients or the destination audience, and the dedicated PM reply tool applies mandatory approval.
-7. Drafts. Adds read, save, and discard tools for the requester’s drafts. The shared draft path checks sequence numbers, protects concurrent saves, and distinguishes forum drafts from PM drafts for scope checks.
-8. Bookmarks and notifications. Adds both readers to Agents and shares their selection rules with MCP. The adapters apply their own PM and Chat access policies, including checks for notification references to private or restricted review items.
-9. Profiles and uploads. Adds current-user and profile reads, summaries, activity, posts, the user directory, profile updates, status changes, and file uploads. Shared code applies profile visibility and requester ownership rules.
-10. Account administration. Adds staff account search, account creation, and activation or deactivation. Account creation includes an email password-setup path, and activation approvals bind the account ID.
+1. Topic and post reads support pages, selected posts, exact IDs, replies, recent posts and view statistics.
+2. Topic listings and search gain dedicated topic and post results. Agent Hot uses native Hot. MCP retains daily Top.
+3. Forum writes cover topic creation, replies, metadata, pins, deletion and recovery. Edit and close keep their existing actor model.
+4. Category tools share the category operations. Visible child counts and permission labels depend on the requester. Deletion checks the expected name.
+5. List tags still uses public counts in the reference PR. Tag-group tools add search, listing, detail and management.
+6. PM tools cover mailbox and message reads, creation, replies and invitations. The approval records the intended recipients.
+7. Draft operations check ownership, sequence and PM scope. The shared write path coordinates concurrent saves.
+8. Bookmarks and notifications filter private sources, including references to Chat and moderation records.
+9. Profile tools cover identity, directory, summaries, activity, posts, status and updates. Uploads use the requester’s permissions.
+10. Account tools cover staff search, creation, activation and deactivation. Approval binds the account ID.
 
-#### Moderation and site administration
+#### Moderation and administration
 
-11. Moderation reads and actions. Adds queue counts, reviewable details, reviewable-topic listings, user moderation summaries, and post revisions. Updates the existing queue listing and action tools to respect conversation and automation boundaries. Agent moderation output filters sensitive signup and email data.
-12. User restrictions. Shares the suspend and silence operations and adds unsuspend and unsilence. Approvals bind the target account, and clearing a restriction checks the approved sanction state.
-13. Groups. Adds group browsing, roster and post reads, creation, updates, deletion, invitations, member and owner management, and membership requests and decisions. Both membership-grant paths use the shared privilege check for trust levels, category access, MCP scopes, and restricted tags.
-14. Site settings and reports. Adds setting listing and updates, plus report listing and reads. Agent setting changes check for credentials and honor the existing plugin veto. Scheduled reports constrain what selected tools can read or act on for the report audience.
-15. Webhooks. Adds webhook listing, detail, delivery history, creation, updates, deletion, ping, and redelivery. Redelivery shares a reservation across MCP, approval jobs, and the admin UI. The UI reports the delivery outcome, including when it is uncertain.
-16. Themes. Adds theme listing and detail, creation, updates, deletion, installation, remote sync, and updates to code, assets, settings, and translations. Approved remote installs and syncs execute in a background job, with execution status recorded separately from the approval decision.
-17. Setup and repository assistance. Adds the setup guide, source version, source reads and search, and authoring guide listing and reads. Repository access and working-tree mode are checked at the Agent entry point.
+11. Moderation tools expose queue counts, reviewable details, topic lists, user summaries and revisions. They filter sensitive signup and email data.
+12. Staff can suspend, silence or clear restrictions. The approval records the account and checks the restriction before clearing it.
+13. Group tools cover rosters, posts, membership, ownership, invitations and requests. The reference checks specific privilege grants before requiring confirmation.
+14. Settings and reports apply staff permissions. Setting changes check credentials and plugin vetoes. Scheduled reports have their own audience limits.
+15. Webhooks support configuration, delivery history, ping and redelivery. Reservations coordinate attempts across the admin UI and tool calls.
+16. Theme tools cover configuration, code, assets, translations, installation and sync. Background jobs record execution separately from approval.
+17. Setup and source tools expose the setup guide, repository revision, file reads, search and authoring guides to administrators.
 
 #### Bundled plugins
 
-18. Chat. Adds channel listing, message reads, and message creation. Centered reads honor page size, and tool-created messages preserve composer drafts. MCP retains its existing view tracking, while the Agent reader leaves view state alone.
-19. Data Explorer and Documentation. Adds saved-query details, execution, creation, updates, and deletion through the Agent tools. Adds Documentation index reads, unindexed-topic listing, and index edits when the plugin and editor are enabled.
-20. Events, Solved, Reactions, and Topic Voting. Adds upcoming events, reaction toggles, and topic voting. The existing Mark as solved tool shares its operation with MCP. The corresponding plugins still control availability and permissions.
+18. Chat tools list channels, read messages and send messages. Tool writes preserve drafts. Only the MCP reader updates view state in the reference.
+19. Data Explorer tools manage and run saved queries. Documentation tools read and edit the index and find missing topics.
+20. Events, Solved, Reactions and Topic Voting support upcoming events, accepted answers, reaction toggles and votes.
 
 #### Tool configuration and execution
 
-21. Manage tools and compatibility. Registers the new tools for Agent selection and adds the new topic readers to the existing topic group. Renamed MCP tools publish aliases tied to the same exposure policy. Agent history, workflows, and saved remote selections can resolve legacy names. Tool-name validation checks for collisions with custom functions.
-22. Model tool definitions. Passes structured schemas through the Agent runtime and adapts them for native Gemini, Cohere, and XML tool calls. Enlarges the set of tools that can use structured arguments while retaining their own result and error formats.
-23. Approval identity and replay. The approval records who requested the action and who decided it. Requester-owned writes replay as the requester, while tools that require a moderator decision retain that authority model. Replay rechecks current configuration, permissions, source visibility, and any target or audience bound by the proposal.
-24. Approval presentation and recovery. Updates forum and Chat approval notices, routes sensitive or oversized proposals to the review queue, and reconciles resolved Chat cards. Tracks approval, execution, and Agent continuation separately so continuation recovery can run without repeating the approved action.
-25. Reply and streaming privacy. Rechecks the live audience before protected tool calls and before publishing or saving protected output. This covers ordinary replies as well as approval continuations, including changes to PM readers or conversation type.
+21. Manage tools registers local capabilities. Aliases support older calls and saved selections. Validation checks for duplicate function names.
+22. The Agent runtime adapts structured arguments for Gemini, Cohere and XML calls.
+23. Approval records distinguish the requester from the reviewer. Replay checks configuration, permissions, target identity and audience where applicable.
+24. Forum and Chat notices link to the full proposal when needed. Execution and follow-up have separate recovery paths.
+25. Reply and streaming checks re-evaluate the audience before publishing protected output, including after an approval.
 
 ### C4 diagrams
 
@@ -208,11 +391,9 @@ The following inventory and diagrams describe the reference PR. The deployment a
 
 ![C4 components showing MCP, AI Agent, and workflow paths converging on shared Ruby operations](docs/images/mcp-tools-aiagent-tools/47652-c4-components.png)
 
-### Catalog map
+### Reference implementation map
 
-At the reference commit, the source registers 104 core tools and 15 bundled plugin tools. The 19 legacy MCP names below point to the same registrations. Site settings, installed plugins, exposure policies and scopes determine the list a client sees.
-
-The first column omits the `discourse_` prefix. Existing means the Agent class was already present on the base revision. New means the reference PR adds it. The map identifies the code paths. Section 6 describes verification separately. One Agent class can support multiple MCP operations.
+The reference PR maps 104 core and 15 bundled plugin registrations to 118 Agent classes. `Read` handles two operations. This table uses the reference PR’s canonical names without the `discourse_` prefix. Existing and New describe the Agent class relative to the PR’s base. The last column identifies the operation or model to check when implementing the plan.
 
 | MCP identifier | Agent class | Agent on this PR | Operation or model |
 | --- | --- | --- | --- |
@@ -337,6 +518,8 @@ The first column omits the `discourse_` prefix. Existing means the Agent class w
 | `delete_query` | `DeleteQuery` | New | `QueryOperations` |
 
 ### MCP aliases
+
+The reference PR publishes these 19 older names under the same policies as their canonical names. Count each pair once.
 
 | Prior identifier | Canonical identifier |
 | --- | --- |
