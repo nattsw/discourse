@@ -24,7 +24,7 @@ Give each shared template an original language and translations for its name, la
 
 1. Choose a language in the form preview.
 2. Enter sample answers and select a choice.
-3. Open the post preview to see the headings and choices the triage team will receive.
+3. Open the post preview. Check that the headings and selected choices match the text shown on the form in the selected language.
 
 ### FA4 · Fill missing translations on demand
 
@@ -45,7 +45,7 @@ Give each shared template an original language and translations for its name, la
 1. Select New Topic. If the category offers several forms, choose one by its translated name where available.
 2. Fill in the form in your interface language. Text without a translation appears in the original language. The form supports screen readers and right-to-left languages.
 3. If a required answer is missing, follow the validation message in your interface language.
-4. If post preview is available, check what will be published. Free-text answers appear as you entered them.
+4. Check the post preview. The headings and selected choices use the wording you saw on the form. Your free-text answers appear as you entered them.
 5. Submit the report.
 
 ### FU2 · Resume a draft after changing language
@@ -66,13 +66,13 @@ Give each shared template an original language and translations for its name, la
 - Keep the original YAML on the shared form template. Store translated text per template and language. Use existing field IDs and original choice values to match translations, so reordering the form does not break them.
 - Use the existing admin edit page for manual translations. Use the existing Content Localization locale matching and form access checks. Apply the same HTML rules to translated descriptions as to the original.
 - Put storage, display, and manual editing in core. Put background translation and the on-demand AI action in Discourse AI. Both AI paths preserve manual edits.
-- Prototype the language of the generated post. For example, after a reporter selects `Impact élevé`, should the post show `Impact élevé` or `High impact`? The existing composer writes field labels as headings and choice values into the post. Keeping the original headings and values would preserve that output. The form preview should make the chosen behavior clear.
+- Generate the post in the reporter’s interface language. Use the same translated headings and choice labels in the preview and the published post. Fall back to the original text for each missing translation. Keep original choice values for validation and draft recovery. Readers can use Content Localization to read the published post in another language when available.
 
 ## Implementation plan
 
 ### PR 1 · Core translations, admin editing, and composer display (FA1–FA3, FU1)
 
-1. Prototype FA3 first. Walk through a French report with EA's triage team. Start with the original headings and choice values in the generated post, and show that output in the preview. Confirm whether reporters and the triage team expect the post to use the translated wording instead.
+1. Verify FA3 with a French report. Select `Ordinateur` under `Plateforme`. Check that the preview and published post both show `Plateforme` and `Ordinateur`. Check that a free-text answer stays exactly as entered.
 2. Add an original language and one translation record per locale to the shared `FormTemplate`. Keep the original YAML as the form structure. Key translated text by field ID and original choice value so reordering fields or choices preserves their translations.
 3. Add Translations to the existing admin editor. Show the original and translated text side by side. Let authors preview the form and generated post, and flag translations that need review after a source edit.
 4. Use the member's interface language for the template picker and composer. Fall back to the original text for each missing translation. Keep field IDs, submitted choice values, and validation rules stable across languages.
@@ -101,7 +101,7 @@ The implementation is in three stacked branches. All seven review panel members 
 | PR 2 | `form-template-drafts` | `b08b4514966` |
 | PR 3 | `form-template-ai` | `d2b99c54e30` |
 
-The core feature uses the existing server renderer for the output preview and the submitted post. A translated form displays the translated text, and the generated post keeps the source headings and choice values. The local prototype demonstrated this behavior with a French reporter. The choice of post language still needs confirmation from EA's triage team.
+The prototype uses the same server renderer for the post preview and the submitted post. It still uses the original headings and choice values. The next change is to use the wording shown to the reporter in both places.
 
 The local browser checks covered one template across two categories, partial translation fallback, a submitted French report, draft recovery after an interface language change, Arabic in mobile dark mode, and the translation length error. The automated checks passed, including 99 related Ruby examples, 62 QUnit tests, lint, and the TypeScript checks.
 
