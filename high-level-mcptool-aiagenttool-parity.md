@@ -154,6 +154,32 @@ An alias is enough when the arguments retain their meaning. Resolve an exact cur
 
 Workflows keep their existing built-in list of Time, List categories, List users, Random picker, List tags, Search, Read and Read post. Tool selection in Manage tools does not automatically expand that list. Scheduled reports and moderation automations need explicit actors and audience rules of their own.
 
+### Checklist for each PR
+
+Preserve existing behaviour unless an agreed change requires otherwise. If a proposed change falls outside the selected rows, leave it out or discuss it separately. The reference PR shows one implementation. It does not decide policy.
+
+Before coding
+
+- [ ] Name the tools in this batch. Record what changes and what stays the same against the current base commit. Include defaults, permissions and the result a caller receives.
+- [ ] Trace each affected caller to the operation. Identify who requests the work, whose Guardian controls visibility, who acts and who receives the result. Check where those identities can differ.
+- [ ] Find the core operation and the existing permission checks. Verify what they cover before adding a condition. State which agreed requirement needs the new condition.
+
+Before pushing
+
+- [ ] Compare the full diff with the selected rows. Account for changes to ordering, limits, counts, errors, saved options and identifiers. Remove unrelated changes.
+- [ ] Check other callers of each changed helper, including custom tools and plugins. Run an existing example or add a focused regression test for a contract the change could break.
+- [ ] Exercise the affected path through the tool. A test that stops at a stubbed Agent reply cannot show which records the tool returns.
+- [ ] If an existing test fails, explain the conflict with the agreed behaviour before changing its expectation. For a regression, show the failure before the fix and the passing result afterwards.
+- [ ] Record the tested commit, the checks run and any gaps. Check that the PR description and Configure text describe the behaviour that ships.
+
+For example, these checks apply to the first batch.
+
+| Change under review | What to verify |
+| --- | --- |
+| Choose a Guardian for a read | A configured workflow can use its system runner. A missing requester never inherits system access. A retry after approval uses the retrying reader’s Guardian even when another user authorized the Agent. |
+| Change how Search formats tags | Read and Search agree on PM and category restrictions. A custom tool using the same formatter keeps its existing result shape and tag behaviour. |
+| Filter categories | Adding a visibility filter preserves the existing ordering and limit. Changing the sort can change which 100 categories the Agent sees. |
+
 ## 6. Verification and decisions still open
 
 ### How do we know the policy works?
