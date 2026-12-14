@@ -163,6 +163,7 @@ Before coding
 - [ ] Name the tools in this batch. Record what changes and what stays the same against the current base commit. Include defaults, permissions and the result a caller receives.
 - [ ] Trace each affected caller to the operation. Identify who requests the work, whose Guardian controls visibility, who acts and who receives the result. Check where those identities can differ.
 - [ ] Find the core operation and the existing permission checks. Verify what they cover before adding a condition. State which agreed requirement needs the new condition.
+- [ ] Find the existing specs for each behaviour. Extend an example at the layer that owns the rule. Add a separate example only if it catches a different failure.
 
 Before pushing
 
@@ -170,6 +171,7 @@ Before pushing
 - [ ] Check other callers of each changed helper, including custom tools and plugins. Run an existing example or add a focused regression test for a contract the change could break.
 - [ ] Exercise the affected path through the tool. A test that stops at a stubbed Agent reply cannot show which records the tool returns.
 - [ ] If an existing test fails, explain the conflict with the agreed behaviour before changing its expectation. For a regression, show the failure before the fix and the passing result afterwards.
+- [ ] Review the spec diff alongside the implementation. Remove repeated setup and avoid permission matrices. For each extra layer, name the failure that only it can catch. Before removing a test, verify that another test fails for the same reason.
 - [ ] Record the tested commit, the checks run and any gaps. Check that the PR description and Configure text describe the behaviour that ships.
 
 For example, these checks apply to the first batch.
