@@ -18,15 +18,28 @@ Today, an administrator can enable private reads for Read topic, Read post and S
 
 Fix that inconsistency first. The same question should have the same answer across tools with the same configuration. If the administrator deliberately configures different limits, respect each one.
 
-| Tool | Current behaviour | Proposed first change |
-| --- | --- | --- |
-| Read topic | `read_private` controls the topic and posts. Embedded tags use public visibility. | Apply the same read policy to posts, category information and tags. |
-| Read post | `read_private` controls the topic and post-number lookup. | Use the same policy for every locator. |
-| Search | `search_private` controls private results. | Keep the option and apply it to keyword and semantic results. |
-| List categories | Lists unrestricted categories. | Add `read_private`, off by default. Filter parents and subcategories using the same read policy. |
-| List tags | Lists public tags with public topic counts. | Add `read_private`, off by default. Check both names and counts against the permitted topics. |
+### No unapproved behaviour changes
 
-An existing Agent keeps its saved options. A new option starts off. A site that requires login must still enforce that requirement when a tool asks for public data.
+> Every behaviour that is not explicitly listed as changing must remain unchanged.
+
+This table records the agreed scope for [PR #47761](https://github.com/discourse/discourse/pull/47761) against [the base commit](https://github.com/discourse/discourse/commit/1b874293fb3ff0436ae6167b4cea291196fe8e61). It describes the intended result. Use the [checklist](#checklist-for-each-pr) to verify the implementation.
+
+| Behaviour | Before | Intended after | Approved change? |
+| --- | --- | --- | --- |
+| Read topic permissions | `read_private` controls topic and post access. | Unchanged | No |
+| Read post permissions | `read_private` controls access to the specified post. | Unchanged | No |
+| Search permissions | `search_private` controls keyword and semantic search. | Unchanged | No |
+| List categories | Lists unrestricted categories. | Add `read_private`, off by default. Apply the same visibility rules to parents and subcategories. | Yes |
+| List tags | Lists public tags and public topic counts. | Add `read_private`, off by default. When enabled, show tags and counts for topics the requester can see. | Yes |
+| Tags in Read topic and Search | Tag filtering uses public visibility. | Follow topic view permissions and the tool setting, including for PM tags. | Yes |
+| Sites that require login | Signed-in users can read unrestricted content with private reads off. | Unchanged | No |
+| Automated triage replies | Tools run as the system user. Conversation history uses the post author’s Guardian. | Unchanged | No |
+| Workflows | Tools use the configured runner, which defaults to the system user. | Unchanged | No |
+| Shared conversations | The audience adds no further restriction to these five reads. | Unchanged | No |
+| Delegated Agents | The child uses the requester’s permissions and its own tool settings. | Unchanged | No |
+| Conversation history and streaming | Existing history and delivery rules apply. | Unchanged | No |
+
+Existing Agents keep their saved options. “Unrestricted” means a category has no read restriction. On a site that requires login, Melinoë can still read General with private reads off. She does not need to give Toula access to Staff to read General.
 
 ## 2. What parity means
 
@@ -46,7 +59,7 @@ For these five forum readers, the same permissions and tool settings apply in a 
 | Melinoë can see Engineering | Tool permits private reads | Result in any conversation |
 | --- | --- | --- |
 | Yes | Yes | Toula can use Engineering content. |
-| Yes | No | Toula uses public content only. |
+| Yes | No | Toula uses unrestricted content only. |
 | No | Yes | Engineering stays out of the results. |
 
 A delegated Agent uses Melinoë’s permissions and its own tool settings. A retry uses the permissions of the person who requests it.
@@ -55,7 +68,7 @@ A delegated Agent uses Melinoë’s permissions and its own tool settings. A ret
 
 ## 3. How to implement it
 
-Resolve the read policy once in Discourse AI. Each tool supplies its existing option and the conversation context. Use Melinoë’s current Guardian for permitted private reads. For public-only results, enforce public visibility as well as any limits that apply to Melinoë. A missing requester must never turn a personal read into a system-user read.
+Resolve the read policy once in Discourse AI. Each tool supplies its existing option and the conversation context. Use Melinoë’s current Guardian for permitted private reads. With private reads off, keep the existing filters for unrestricted content. A missing requester must never turn a personal read into a system-user read.
 
 Keep the operation in the part of Discourse that owns the data. For example, `Category.secured(guardian)` already selects visible categories. A separate query class earns its place when it owns additional shared rules, such as ordering visible posts and checking for the next page.
 
@@ -156,17 +169,19 @@ Workflows keep their existing built-in list of Time, List categories, List users
 
 ### Checklist for each PR
 
-Preserve existing behaviour unless an agreed change requires otherwise. If a proposed change falls outside the selected rows, leave it out or discuss it separately. The reference PR shows one implementation. It does not decide policy.
+Use the [behaviour table](#no-unapproved-behaviour-changes) as a template for each batch. A review comment, including one from Patch, is a proposal. It does not authorize a change.
 
 Before coding
 
-- [ ] Name the tools in this batch. Record what changes and what stays the same against the current base commit. Include defaults, permissions and the result a caller receives.
+- [ ] Record the base commit and complete the table before coding. Include defaults, permissions, callers and results. Get explicit agreement on each change, including any new restriction.
 - [ ] Trace each affected caller to the operation. Identify who requests the work, whose Guardian controls visibility, who acts and who receives the result. Check where those identities can differ.
 - [ ] Find the core operation and the existing permission checks. Verify what they cover before adding a condition. State which agreed requirement needs the new condition.
 - [ ] Find the existing specs for each behaviour. Extend an example at the layer that owns the rule. Add a separate example only if it catches a different failure.
 
 Before pushing
 
+- [ ] Run the same fixtures through the affected tools on the base commit and the branch. Compare visible records, returned fields, counts and errors. Record each difference against an approved row.
+- [ ] Stop the push for any other difference. Restore the previous behaviour or get explicit approval first. Never change the intended result or a test expectation to justify the implementation.
 - [ ] Compare the full diff with the selected rows. Account for changes to ordering, limits, counts, errors, saved options and identifiers. Remove unrelated changes.
 - [ ] Check other callers of each changed helper, including custom tools and plugins. Run an existing example or add a focused regression test for a contract the change could break.
 - [ ] Exercise the affected path through the tool. A test that stops at a stubbed Agent reply cannot show which records the tool returns.
@@ -188,7 +203,7 @@ For example, these checks apply to the first batch.
 
 - Use the same fixtures through MCP dispatch and the selected Agent tool. Compare visible IDs, ordering, page boundaries, errors and resulting records. Assert each surface’s output format separately.
 - Run the Engineering example with a member and a non-member. Include a restricted subcategory, a hidden tag, a shared draft and a deleted post. Check that names and counts respect the same policy.
-- Check login-required sites. Run the same forum read in a PM and a public topic with the same requester and tool settings. Expect the same visible records. Check delegated reads and retries with a different requester.
+- Check login-required sites. Run the same forum read in a PM and a public topic with the same requester and tool settings. With private reads off, verify that a signed-in requester still gets unrestricted content in both conversations and no restricted content. Check delegated reads and retries with a different requester.
 - Change the actor’s access, the target or the Agent’s configuration while an approval is pending. Check authorship, rejection, retries and the recorded result.
 - Run core MCP with AI disabled. Enable the relevant plugins and check the existing browser paths. Select the tool in Manage tools and use a live PM to verify that Toula calls it. Repeat an eligible read through a workflow.
 
