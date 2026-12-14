@@ -1,18 +1,20 @@
-# When Sammy asks Toula to read something on Discourse, what is Toula allowed to see?
+# When Melinoë asks Toula to read something on Discourse, what is Toula allowed to see?
 
-Sammy is the person asking. Toula is the AI Agent. Toula can read what Sammy can see, subject to any further limits on Toula or the selected tool.
+Melinoë is an admin. Toula is an AI Agent with all the tools enabled.
 
-Sammy–Toula parity plan v1
+Toula can read what Melinoë can see, subject to any further limits on Toula or the selected tool.
 
-Effective read access = Sammy’s current permissions ∩ Toula’s configured access.
+Melinoë–Toula parity plan v1
 
-If the tool has no extra restriction, Sammy’s permissions set the limit. A public-only default counts as a restriction. Turning on private reads lets Toula use access Sammy already has. It cannot give Sammy access to another category, tag, post or personal message.
+Effective read access = Melinoë’s current permissions ∩ Toula’s configured access.
+
+If the tool has no extra restriction, Melinoë’s permissions set the limit. A public-only default counts as a restriction. Turning on private reads lets Toula use access Melinoë already has. It cannot give Melinoë access to another category, tag, post or personal message.
 
 ## 1. Why start with five existing tools?
 
-Sammy can read a topic in the private Engineering category. In a PM, Sammy asks Toula to find that topic, list its tags and name the category it belongs to.
+Melinoë can read a topic in the private Engineering category. In a PM, Melinoë asks Toula to find that topic, list its tags and name the category it belongs to.
 
-Today, an administrator can enable private reads for Read topic, Read post and Search. List categories and List tags still use public data. Even Read topic filters the topic’s tags with an anonymous Guardian. Toula can therefore read the discussion and still miss the tag Sammy used to find it.
+Today, an administrator can enable private reads for Read topic, Read post and Search. List categories and List tags still use public data. Even Read topic filters the topic’s tags with an anonymous Guardian. Toula can therefore read the discussion and still miss the tag Melinoë used to find it.
 
 Fix that inconsistency first. The same question should have the same answer across tools with the same configuration. If the administrator deliberately configures different limits, respect each one.
 
@@ -28,20 +30,20 @@ An existing Agent keeps its saved options. A new option starts off. A site that 
 
 ## 2. What parity means
 
-Sammy can ask an OAuth client or Toula for the same page of a topic. Given the same permissions, filters and page size, both should return the same visible posts in the same order. Both should agree on whether another page exists.
+Melinoë can ask an OAuth client or Toula for the same page of a topic. Given the same permissions, filters and page size, both should return the same visible posts in the same order. Both should agree on whether another page exists.
 
 | Decision | Discourse MCP | Toula |
 | --- | --- | --- |
 | Can the caller use the tool? | Check site exposure, plugin availability and OAuth scopes. | Check that the Agent has the tool selected and the feature is available. |
-| Who can read the record? | Use the OAuth user’s Guardian. | Start with Sammy’s Guardian and apply the Agent and tool limits. |
+| Who can read the record? | Use the OAuth user’s Guardian. | Start with Melinoë’s Guardian and apply the Agent and tool limits. |
 | Who receives the result? | Return it to the authorized client. | Check the conversation audience before passing private information to the model. |
 | How does the caller receive it? | Keep the published schema, structured result and errors. | Return enough evidence for an answer within the model’s context budget. |
 
 ### Who else can see Toula’s answer?
 
-Sammy’s ability to read Engineering does not give everyone in a public topic the same access. For the first PR, I propose allowing private forum results only in a conversation limited to Sammy and the authorized Agent. In a shared conversation, use public results that Sammy can see. If the tool needs personal data, ask Sammy to continue privately.
+Melinoë’s ability to read Engineering does not give everyone in a public topic the same access. For the first PR, I propose allowing private forum results only in a conversation limited to Melinoë and the authorized Agent. In a shared conversation, use public results that Melinoë can see. If the tool needs personal data, ask Melinoë to continue privately.
 
-| Sammy can see Engineering | Tool permits private reads | Conversation | Expected result |
+| Melinoë can see Engineering | Tool permits private reads | Conversation | Expected result |
 | --- | --- | --- | --- |
 | Yes | Yes | Private with Toula | Toula can use Engineering content. |
 | Yes | No | Private with Toula | Toula uses public content only. |
@@ -52,7 +54,7 @@ Apply this policy to excerpts, category paths, counts, URLs and tool progress me
 
 ## 3. How to implement it
 
-Resolve the read policy once in Discourse AI. Each tool supplies its existing option and the conversation context. Use Sammy’s current Guardian for permitted private reads. For public-only results, enforce public visibility as well as any limits that apply to Sammy. A missing requester must never turn a personal read into a system-user read.
+Resolve the read policy once in Discourse AI. Each tool supplies its existing option and the conversation context. Use Melinoë’s current Guardian for permitted private reads. For public-only results, enforce public visibility as well as any limits that apply to Melinoë. A missing requester must never turn a personal read into a system-user read.
 
 Keep the operation in the part of Discourse that owns the data. For example, `Category.secured(guardian)` already selects visible categories. A separate query class earns its place when it owns additional shared rules, such as ordering visible posts and checking for the next page.
 
@@ -64,9 +66,9 @@ For each write, ask three questions. Whose permissions authorize it? Whose name 
 
 | Behaviour | Example | Who authorizes it and who acts? |
 | --- | --- | --- |
-| Configurable forum read | Read a topic | Sammy’s access, narrowed by the configured read policy. |
-| Personal read | List bookmarks | Sammy sees Sammy’s own bookmarks in an eligible private conversation. |
-| Requester write | Save a draft | Sammy owns the draft. Toula’s account gets no copy. |
+| Configurable forum read | Read a topic | Melinoë’s access, narrowed by the configured read policy. |
+| Personal read | List bookmarks | Melinoë sees Melinoë’s own bookmarks in an eligible private conversation. |
+| Requester write | Save a draft | Melinoë owns the draft. Toula’s account gets no copy. |
 | Agent write | Edit a post | The existing tool checks the context user’s authority and records Toula as editor. |
 | Reviewer decision | Suspend a user | The authorized human reviewer decides and acts under their own account. |
 
@@ -78,9 +80,9 @@ Start each batch from current `main`. Reuse relevant parts of [PR #47652](https:
 
 | PR | Scope | What must work before we move on? |
 | --- | --- | --- |
-| 1 | Align the five existing forum readers. | Sammy’s Engineering example passes with private reads on and off, including tags in a topic result. |
+| 1 | Align the five existing forum readers. | Melinoë’s Engineering example passes with private reads on and off, including tags in a topic result. |
 | 2 | Share forum queries and add missing topic, post, directory, tag, event and documentation reads. | Both entry points agree on visible facts, ranking and paging for equivalent requests. |
-| 3 | Add personal reads, including drafts, bookmarks, notifications, PMs and Chat. | Toula can retrieve Sammy’s data privately and withhold it from a wider audience. |
+| 3 | Add personal reads, including drafts, bookmarks, notifications, PMs and Chat. | Toula can retrieve Melinoë’s data privately and withhold it from a wider audience. |
 | 4 | Establish requester attribution and approval with one PM reply. | The right person can inspect, approve or reject the text. A retry cannot post it twice. |
 | 5 | Add forum and personal writes, uploads, Chat, voting, reactions, solutions and documentation edits. | The expected account owns the change. Existing browser drafts survive unrelated writes. |
 | 6 | Add moderation, group, category, tag-group and account administration. | Each decision uses current staff or group authority and the intended target. |
@@ -90,14 +92,16 @@ When a change affects ordinary browser behaviour, explain which shared rule requ
 
 ## 4. Two worked examples
 
-### Sammy asks for the first two posts in a topic
+### Melinoë asks for the first two posts in a topic
 
-Topic 42 contains posts 1 to 4. Post 2 is a staff whisper. Sammy cannot see whispers. With identical access, MCP and Toula should return posts 1 and 3. The next page starts at 4. The whisper uses no page slot.
+Topic 42 contains posts 1 to 4. Post 2 is a staff whisper. Melinoë can see the whisper. With private reads enabled in a one-to-one PM, Toula should return posts 1 and 2, just like an MCP client with the same access.
+
+If Melinoë turns off private reads for this tool, Toula should return posts 1 and 3. The next page starts at 4. The whisper uses no page slot.
 
 | Entry point | How it reaches the query |
 | --- | --- |
 | MCP | `DiscourseMcp::Server#call_tool(params)` dispatches to `DiscourseMcp::Tools::GetTopic.call(arguments:, request_context:)`. The adapter passes `request_context.guardian` and checks the extra PM read scope if needed. |
-| Agent reply | `DiscourseAi::Agents::Bot#invoke_tool(tool, context, &update_blk)` runs `DiscourseAi::Agents::Tools::Read#invoke`. The tool resolves Sammy’s read policy and checks the target conversation. |
+| Agent reply | `DiscourseAi::Agents::Bot#invoke_tool(tool, context, &update_blk)` runs `DiscourseAi::Agents::Tools::Read#invoke`. The tool resolves Melinoë’s read policy and checks the target conversation. |
 | Workflow | `WorkflowTool#invoke(arguments, actor:, llm: nil)` builds a `BotContext` with `user: actor, guardian: actor.guardian`. The selected reader applies its own restrictions to that actor. |
 
 The reference query accepts the effective Guardian. Its block lets each caller apply its additional PM check before loading posts.
@@ -112,14 +116,14 @@ end
 
 [Topic query](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/lib/topic_read_query.rb#L10) · [Agent Read](https://github.com/discourse/discourse/blob/836cc44cb371b67f29a5b1d500b6f05dc5e47418/plugins/discourse-ai/lib/agents/tools/read.rb#L137)
 
-### Sammy asks Toula to reply to a different PM
+### Melinoë asks Toula to reply to a different PM
 
-Assume Sammy is a staff member eligible to confirm a personal action in the reference PR. Sammy asks Toula privately to reply to post 3 in a project PM. The conversation with Toula determines who may inspect the proposal. The project PM determines who receives the outgoing message.
+Melinoë asks Toula privately to reply to post 3 in a project PM. The conversation with Toula determines who may inspect the proposal. The project PM determines who receives the outgoing message.
 
-1. `ReplyPrivateMessage#validation_error` checks Sammy’s identity, access, posting permission and selected parent post.
+1. `ReplyPrivateMessage#validation_error` checks Melinoë’s identity, access, posting permission and selected parent post.
 2. Toula shows the outgoing text and destination. The proposal records the parent, recipients and groups. If Chat cannot show the full proposal safely, it links to the review queue.
-3. `ReviewableAiToolAction#perform_approve(performed_by, args)` checks the reviewer, restores Sammy’s context and rechecks the Agent and its options. Rejection ends the proposal without sending the message.
-4. The operation checks current membership, posting permission, the parent and the audience under the posting lock. If a new recipient joined, ask Sammy to review the new audience.
+3. `ReviewableAiToolAction#perform_approve(performed_by, args)` checks the reviewer, restores Melinoë’s context and rechecks the Agent and its options. Rejection ends the proposal without sending the message.
+4. The operation checks current membership, posting permission, the parent and the audience under the posting lock. If a new recipient joined, ask Melinoë to review the new audience.
 5. Record the result before resuming the conversation. `Jobs::ResumeAiToolApproval` checks who can receive the follow-up. A failed follow-up must never repeat the write.
 
 ```ruby
@@ -165,12 +169,12 @@ The reference merge passed 1,684 core, 1,595 plugin and 14 browser examples loca
 
 | Decision | Recommendation for discussion |
 | --- | --- |
-| Can a regular member confirm a personal write? | Give Sammy a private confirmation path. The reference staff queue requires a staff requester for these approvals. |
+| Can a regular member confirm a personal write? | Give regular members a private confirmation path. The reference staff queue requires a staff requester for these approvals. |
 | Can an administrator read a PM they have not joined? | Require membership for every Agent locator. Document the change to legacy administrator reads. |
 | Should every membership grant require confirmation? | Include direct additions and approved requests. Group-valued site settings can confer privileges too. |
 | What does Hot mean? | Use native Hot for the Agent. Document a transition before changing MCP’s daily Top behaviour. |
 | Should reading Chat update the browser’s view state? | Prefer side-effect-free reads after checking existing MCP client expectations. |
-| Should Toula edit a post that Sammy created through the Agent? | Preserve Toula’s existing edit attribution until we explicitly decide to change it. |
+| Should Toula edit a post that Melinoë created through the Agent? | Preserve Toula’s existing edit attribution until we explicitly decide to change it. |
 
 ## 7. Appendix
 
@@ -180,7 +184,7 @@ The comparison uses [main at 500c269](https://github.com/discourse/discourse/com
 
 Each row represents one MCP registration. The MCP column gives the published identifier and required OAuth scope on the baseline. A target such as a PM can require additional scopes. All calls use the OAuth user and require the applicable scopes. The Agent columns describe local built-in capabilities. “No direct equivalent” leaves room for related tools with a different contract.
 
-“Configurable read” means public by default with an option to use Sammy’s permitted private access. “Sammy writes” identifies the account that acts. Individual tools can still require approval. The recommendations below apply to interactive conversations.
+“Configurable read” means public by default with an option to use Melinoë’s permitted private access. “Melinoë writes” identifies the account that acts. Individual tools can still require approval. The recommendations below apply to interactive conversations.
 
 #### Forum reads and discovery
 
@@ -211,129 +215,129 @@ Each row represents one MCP registration. The MCP column gives the published ide
 
 | Tool | MCP | AI Agent (now) | AI Agent (suggested) |
 | --- | --- | --- | --- |
-| Get current user | `discourse_current_user_get`<br>`mcp:profile:read` | No direct equivalent. | Identify Sammy in a private conversation. |
-| Get draft | `discourse_get_draft`<br>`mcp:drafts:read` | Draft reference serves a different purpose. | Read Sammy’s own draft privately. |
-| List bookmarks | `discourse_bookmark_list`<br>`mcp:content:read` | No direct equivalent. | Return Sammy’s visible bookmarks privately. |
-| List notifications | `discourse_notification_list`<br>`mcp:content:read` | No direct equivalent. | Return Sammy’s visible notifications privately. |
-| List private messages | `discourse_list_private_messages`<br>`mcp:private-messages:read` | No direct equivalent. | List Sammy’s permitted mailboxes privately. |
-| Read private message | `discourse_read_private_message`<br>`mcp:private-messages:read` | No direct equivalent. | Require Sammy’s membership and a private conversation. |
-| List Chat channels | `chat_channel_list`<br>`chat:read` | No direct equivalent. | Private read as Sammy. |
-| Get Chat messages | `discourse_get_chat_messages`<br>`chat:read` | No direct equivalent. | Use Sammy’s channel access without marking messages read. |
-| Save draft | `discourse_save_draft`<br>`mcp:drafts:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
-| Delete draft | `discourse_delete_draft`<br>`mcp:drafts:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
-| Update user | `discourse_update_user`<br>`mcp:profile:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
-| Set user status | `discourse_user_status_set`<br>`mcp:content:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
-| Upload file | `discourse_upload_file`<br>`mcp:content:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
-| Create private message | `discourse_create_private_message`<br>`mcp:private-messages:write` | No direct equivalent. | Sammy sends after confirming the text and recipients. |
-| Reply private message | `discourse_reply_private_message`<br>`mcp:private-messages:write` | No direct equivalent. | Sammy sends after confirmation. Recheck recipients. |
-| Invite to private message | `discourse_invite_to_private_message`<br>`mcp:private-messages:write` | No direct equivalent. | Sammy confirms the invitation and destination. |
-| Create Chat message | `chat_message_create`<br>`chat:write` | No direct equivalent. | Sammy sends. Preserve unrelated composer drafts. |
+| Get current user | `discourse_current_user_get`<br>`mcp:profile:read` | No direct equivalent. | Identify Melinoë in a private conversation. |
+| Get draft | `discourse_get_draft`<br>`mcp:drafts:read` | Draft reference serves a different purpose. | Read Melinoë’s own draft privately. |
+| List bookmarks | `discourse_bookmark_list`<br>`mcp:content:read` | No direct equivalent. | Return Melinoë’s visible bookmarks privately. |
+| List notifications | `discourse_notification_list`<br>`mcp:content:read` | No direct equivalent. | Return Melinoë’s visible notifications privately. |
+| List private messages | `discourse_list_private_messages`<br>`mcp:private-messages:read` | No direct equivalent. | List Melinoë’s permitted mailboxes privately. |
+| Read private message | `discourse_read_private_message`<br>`mcp:private-messages:read` | No direct equivalent. | Require Melinoë’s membership and a private conversation. |
+| List Chat channels | `chat_channel_list`<br>`chat:read` | No direct equivalent. | Private read as Melinoë. |
+| Get Chat messages | `discourse_get_chat_messages`<br>`chat:read` | No direct equivalent. | Use Melinoë’s channel access without marking messages read. |
+| Save draft | `discourse_save_draft`<br>`mcp:drafts:write` | No direct equivalent. | Melinoë writes privately. Apply the Agent approval setting. |
+| Delete draft | `discourse_delete_draft`<br>`mcp:drafts:write` | No direct equivalent. | Melinoë writes privately. Apply the Agent approval setting. |
+| Update user | `discourse_update_user`<br>`mcp:profile:write` | No direct equivalent. | Melinoë writes privately. Apply the Agent approval setting. |
+| Set user status | `discourse_user_status_set`<br>`mcp:content:write` | No direct equivalent. | Melinoë writes privately. Apply the Agent approval setting. |
+| Upload file | `discourse_upload_file`<br>`mcp:content:write` | No direct equivalent. | Melinoë writes privately. Apply the Agent approval setting. |
+| Create private message | `discourse_create_private_message`<br>`mcp:private-messages:write` | No direct equivalent. | Melinoë sends after confirming the text and recipients. |
+| Reply private message | `discourse_reply_private_message`<br>`mcp:private-messages:write` | No direct equivalent. | Melinoë sends after confirmation. Recheck recipients. |
+| Invite to private message | `discourse_invite_to_private_message`<br>`mcp:private-messages:write` | No direct equivalent. | Melinoë confirms the invitation and destination. |
+| Create Chat message | `chat_message_create`<br>`chat:write` | No direct equivalent. | Melinoë sends. Preserve unrelated composer drafts. |
 
 #### Forum writes and documentation
 
 | Tool | MCP | AI Agent (now) | AI Agent (suggested) |
 | --- | --- | --- | --- |
-| Create topic | `discourse_create_topic`<br>`mcp:content:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
-| Create post | `discourse_create_post`<br>`mcp:content:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
-| Update topic | `discourse_update_topic`<br>`mcp:content:write` | Separate title, category and tag tools cover parts of this action. | Sammy writes. Apply the Agent approval setting. |
+| Create topic | `discourse_create_topic`<br>`mcp:content:write` | No direct equivalent. | Melinoë writes. Apply the Agent approval setting. |
+| Create post | `discourse_create_post`<br>`mcp:content:write` | No direct equivalent. | Melinoë writes. Apply the Agent approval setting. |
+| Update topic | `discourse_update_topic`<br>`mcp:content:write` | Separate title, category and tag tools cover parts of this action. | Melinoë writes. Apply the Agent approval setting. |
 | Update post | `discourse_update_post`<br>`mcp:content:write` | Edit post records Toula as editor. | Keep Toula as editor and verify permission before writing. |
 | Close or reopen topic | `discourse_set_topic_closed`<br>`mcp:moderation:write` | Close topic records Toula as actor. | Keep Toula as actor and recheck topic permissions. |
-| Pin or unpin topic | `discourse_set_topic_pin`<br>`mcp:moderation:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
-| Delete or restore post | `discourse_post_set_deleted`<br>`mcp:content:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
+| Pin or unpin topic | `discourse_set_topic_pin`<br>`mcp:moderation:write` | No direct equivalent. | Melinoë writes. Apply the Agent approval setting. |
+| Delete or restore post | `discourse_post_set_deleted`<br>`mcp:content:write` | No direct equivalent. | Melinoë writes. Apply the Agent approval setting. |
 | Mark or unmark solution | `discourse_solved_solution_set`<br>`discourse-solved:write` | Mark as solved uses the current or approving user. | Keep the current actor for direct and approved calls. |
-| Set topic vote | `discourse_topic_voting_vote_set`<br>`discourse-topic-voting:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
-| Toggle post reaction | `discourse_reactions_post_reaction_set`<br>`discourse-reactions:write` | No direct equivalent. | Sammy writes. Apply the Agent approval setting. |
-| List unindexed documentation topics | `discourse_documentation_index_list_unindexed_topics`<br>`discourse-doc-categories:read_index` | No direct equivalent. | Check Sammy’s documentation permissions privately. |
-| Edit documentation index | `discourse_documentation_index_patch`<br>`discourse-doc-categories:write_index` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Set topic vote | `discourse_topic_voting_vote_set`<br>`discourse-topic-voting:write` | No direct equivalent. | Melinoë writes. Apply the Agent approval setting. |
+| Toggle post reaction | `discourse_reactions_post_reaction_set`<br>`discourse-reactions:write` | No direct equivalent. | Melinoë writes. Apply the Agent approval setting. |
+| List unindexed documentation topics | `discourse_documentation_index_list_unindexed_topics`<br>`discourse-doc-categories:read_index` | No direct equivalent. | Check Melinoë’s documentation permissions privately. |
+| Edit documentation index | `discourse_documentation_index_patch`<br>`discourse-doc-categories:write_index` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
 
 #### Moderation and accounts
 
 | Tool | MCP | AI Agent (now) | AI Agent (suggested) |
 | --- | --- | --- | --- |
-| Get review queue count | `discourse_get_review_queue_count`<br>`mcp:moderation:read` | List reviewables provides queue context. | Use Sammy’s review queue access privately. |
-| List reviewables | `discourse_list_reviewables`<br>`mcp:moderation:read` | List reviewables uses the context user’s queue permissions. | Use Sammy’s queue access privately. Keep authorized triage separate. |
-| List reviewable topics | `discourse_list_reviewable_topics`<br>`mcp:moderation:read` | No direct equivalent. | Use Sammy’s review queue access privately. |
-| Get reviewable | `discourse_get_reviewable`<br>`mcp:moderation:read` | List reviewables returns queue summaries. | Use Sammy’s review queue access privately. |
+| Get review queue count | `discourse_get_review_queue_count`<br>`mcp:moderation:read` | List reviewables provides queue context. | Use Melinoë’s review queue access privately. |
+| List reviewables | `discourse_list_reviewables`<br>`mcp:moderation:read` | List reviewables uses the context user’s queue permissions. | Use Melinoë’s queue access privately. Keep authorized triage separate. |
+| List reviewable topics | `discourse_list_reviewable_topics`<br>`mcp:moderation:read` | No direct equivalent. | Use Melinoë’s review queue access privately. |
+| Get reviewable | `discourse_get_reviewable`<br>`mcp:moderation:read` | List reviewables returns queue summaries. | Use Melinoë’s review queue access privately. |
 | Perform reviewable action | `discourse_perform_reviewable_action`<br>`mcp:moderation:write` | Toula acts with the context user’s queue permissions. | Keep Toula as actor. Preserve human-only decisions. |
-| Get user moderation summary | `discourse_get_user_moderation_summary`<br>`mcp:moderation:read` | No direct equivalent. | Use Sammy’s review queue access privately. |
-| Get post revision | `discourse_get_post_revision`<br>`mcp:moderation:read` | No direct equivalent. | Use Sammy’s review queue access privately. |
+| Get user moderation summary | `discourse_get_user_moderation_summary`<br>`mcp:moderation:read` | No direct equivalent. | Use Melinoë’s review queue access privately. |
+| Get post revision | `discourse_get_post_revision`<br>`mcp:moderation:read` | No direct equivalent. | Use Melinoë’s review queue access privately. |
 | Suspend user | `discourse_suspend_user`<br>`mcp:moderation:write` | Human reviewer acts after mandatory approval. | An authorized human reviewer acts after approval. |
 | Unsuspend user | `discourse_unsuspend_user`<br>`mcp:moderation:write` | No direct equivalent. | An authorized human reviewer acts after approval. |
 | Silence user | `discourse_silence_user`<br>`mcp:moderation:write` | Human reviewer acts after mandatory approval. | An authorized human reviewer acts after approval. |
 | Unsilence user | `discourse_unsilence_user`<br>`mcp:moderation:write` | No direct equivalent. | An authorized human reviewer acts after approval. |
-| List user accounts | `discourse_list_users`<br>`mcp:users:read` | List users has different filters and output. | Check Sammy’s staff permissions privately. |
-| Create user account | `discourse_create_user`<br>`mcp:users:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Manage user activation | `discourse_manage_user_activation`<br>`mcp:users:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| List user accounts | `discourse_list_users`<br>`mcp:users:read` | List users has different filters and output. | Check Melinoë’s staff permissions privately. |
+| Create user account | `discourse_create_user`<br>`mcp:users:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Manage user activation | `discourse_manage_user_activation`<br>`mcp:users:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
 
 #### Groups, categories and tags
 
 | Tool | MCP | AI Agent (now) | AI Agent (suggested) |
 | --- | --- | --- | --- |
-| List groups | `discourse_list_groups`<br>`mcp:groups:read` | No direct equivalent. | Use Sammy’s group permissions privately. |
-| Get group | `discourse_get_group`<br>`mcp:groups:read` | No direct equivalent. | Use Sammy’s group permissions privately. |
-| List group members | `discourse_list_group_members`<br>`mcp:groups:read` | No direct equivalent. | Use Sammy’s group permissions privately. |
-| List group posts | `discourse_list_group_posts`<br>`mcp:groups:read` | No direct equivalent. | Use Sammy’s group permissions privately. |
-| List group membership requests | `discourse_list_group_membership_requests`<br>`mcp:groups:read` | No direct equivalent. | Use Sammy’s group permissions privately. |
-| Create group | `discourse_create_group`<br>`mcp:groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Update group | `discourse_update_group`<br>`mcp:groups:write` | No direct equivalent. | Sammy writes. Confirm changes to privileges and admission. |
-| Delete group | `discourse_delete_group`<br>`mcp:groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Manage group members | `discourse_manage_group_members`<br>`mcp:groups:write` | No direct equivalent. | Sammy writes. Confirm every grant under the proposed policy. |
-| Invite group members | `discourse_invite_group_members`<br>`mcp:groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Manage group owners | `discourse_manage_group_owners`<br>`mcp:groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Manage group membership | `discourse_manage_group_membership`<br>`mcp:groups:write` | No direct equivalent. | Sammy writes privately. Apply the Agent approval setting. |
-| Handle group membership request | `discourse_handle_group_membership_request`<br>`mcp:groups:write` | No direct equivalent. | Sammy decides on the selected request. Confirm grants. |
+| List groups | `discourse_list_groups`<br>`mcp:groups:read` | No direct equivalent. | Use Melinoë’s group permissions privately. |
+| Get group | `discourse_get_group`<br>`mcp:groups:read` | No direct equivalent. | Use Melinoë’s group permissions privately. |
+| List group members | `discourse_list_group_members`<br>`mcp:groups:read` | No direct equivalent. | Use Melinoë’s group permissions privately. |
+| List group posts | `discourse_list_group_posts`<br>`mcp:groups:read` | No direct equivalent. | Use Melinoë’s group permissions privately. |
+| List group membership requests | `discourse_list_group_membership_requests`<br>`mcp:groups:read` | No direct equivalent. | Use Melinoë’s group permissions privately. |
+| Create group | `discourse_create_group`<br>`mcp:groups:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Update group | `discourse_update_group`<br>`mcp:groups:write` | No direct equivalent. | Melinoë writes. Confirm changes to privileges and admission. |
+| Delete group | `discourse_delete_group`<br>`mcp:groups:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Manage group members | `discourse_manage_group_members`<br>`mcp:groups:write` | No direct equivalent. | Melinoë writes. Confirm every grant under the proposed policy. |
+| Invite group members | `discourse_invite_group_members`<br>`mcp:groups:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Manage group owners | `discourse_manage_group_owners`<br>`mcp:groups:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Manage group membership | `discourse_manage_group_membership`<br>`mcp:groups:write` | No direct equivalent. | Melinoë writes privately. Apply the Agent approval setting. |
+| Handle group membership request | `discourse_handle_group_membership_request`<br>`mcp:groups:write` | No direct equivalent. | Melinoë decides on the selected request. Confirm grants. |
 | Get category | `discourse_get_category`<br>`mcp:categories:read` | Private category settings lookup with management rights. | Keep the private management check. |
-| Create category | `discourse_create_category`<br>`mcp:categories:write` | Sammy directly or the reviewer after approval. | Keep the current actor for direct and approved calls. |
-| Update category | `discourse_update_category`<br>`mcp:categories:write` | Sammy directly or the reviewer after approval. | Keep the current actor for direct and approved calls. |
-| Delete category | `discourse_delete_category`<br>`mcp:categories:write` | Sammy directly or the reviewer after approval. | Keep the current actor for direct and approved calls. |
-| List tag groups | `discourse_list_tag_groups`<br>`mcp:tag-groups:read` | No direct equivalent. | Check Sammy’s tag management rights privately. |
-| Get tag group | `discourse_get_tag_group`<br>`mcp:tag-groups:read` | No direct equivalent. | Check Sammy’s tag management rights privately. |
-| Create tag group | `discourse_create_tag_group`<br>`mcp:tag-groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Update tag group | `discourse_update_tag_group`<br>`mcp:tag-groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Delete tag group | `discourse_delete_tag_group`<br>`mcp:tag-groups:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Create category | `discourse_create_category`<br>`mcp:categories:write` | Melinoë directly or the reviewer after approval. | Keep the current actor for direct and approved calls. |
+| Update category | `discourse_update_category`<br>`mcp:categories:write` | Melinoë directly or the reviewer after approval. | Keep the current actor for direct and approved calls. |
+| Delete category | `discourse_delete_category`<br>`mcp:categories:write` | Melinoë directly or the reviewer after approval. | Keep the current actor for direct and approved calls. |
+| List tag groups | `discourse_list_tag_groups`<br>`mcp:tag-groups:read` | No direct equivalent. | Check Melinoë’s tag management rights privately. |
+| Get tag group | `discourse_get_tag_group`<br>`mcp:tag-groups:read` | No direct equivalent. | Check Melinoë’s tag management rights privately. |
+| Create tag group | `discourse_create_tag_group`<br>`mcp:tag-groups:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Update tag group | `discourse_update_tag_group`<br>`mcp:tag-groups:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Delete tag group | `discourse_delete_tag_group`<br>`mcp:tag-groups:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
 
 #### Site administration and Data Explorer
 
 | Tool | MCP | AI Agent (now) | AI Agent (suggested) |
 | --- | --- | --- | --- |
-| List site settings | `discourse_list_site_settings`<br>`mcp:site-settings:read` | Search settings and Read site setting cover parts of this lookup. | Use Sammy’s admin access privately. |
+| List site settings | `discourse_list_site_settings`<br>`mcp:site-settings:read` | Search settings and Read site setting cover parts of this lookup. | Use Melinoë’s admin access privately. |
 | Update site setting | `discourse_update_site_setting`<br>`mcp:site-settings:write` | Change site setting already supports reviewed changes. | Require admin rights and approval. Preserve plugin vetoes. |
-| List reports | `discourse_list_reports`<br>`mcp:reports:read` | No direct equivalent. | Check Sammy’s staff permissions privately. |
-| Get report | `discourse_get_report`<br>`mcp:reports:read` | No direct equivalent. | Check Sammy’s staff permissions privately. |
-| Get setup guide | `discourse_get_setup_guide`<br>`mcp:site-settings:read` | No direct equivalent. | Use Sammy’s admin access privately. |
-| Get source version | `discourse_source_version`<br>`mcp:repository:read` | No direct equivalent. | Use Sammy’s admin access privately. |
-| Read source | `discourse_read_source`<br>`mcp:repository:read` | No direct equivalent. | Use Sammy’s admin access privately. |
-| Search source | `discourse_search_source`<br>`mcp:repository:read` | No direct equivalent. | Use Sammy’s admin access privately. |
-| List authoring guides | `discourse_list_authoring_guides`<br>`mcp:repository:read` | No direct equivalent. | Use Sammy’s admin access privately. |
-| Read authoring guide | `discourse_read_authoring_guide`<br>`mcp:repository:read` | No direct equivalent. | Use Sammy’s admin access privately. |
-| Get query | `discourse_get_query`<br>`mcp:data-explorer:read` | No direct equivalent. | Use Sammy’s admin access privately. |
-| Run query | `discourse_run_query`<br>`mcp:data-explorer:read` | No direct equivalent. | Check Sammy’s permission to run this query privately. |
-| Create query | `discourse_create_query`<br>`mcp:data-explorer:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Update query | `discourse_update_query`<br>`mcp:data-explorer:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Delete query | `discourse_delete_query`<br>`mcp:data-explorer:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| List reports | `discourse_list_reports`<br>`mcp:reports:read` | No direct equivalent. | Check Melinoë’s staff permissions privately. |
+| Get report | `discourse_get_report`<br>`mcp:reports:read` | No direct equivalent. | Check Melinoë’s staff permissions privately. |
+| Get setup guide | `discourse_get_setup_guide`<br>`mcp:site-settings:read` | No direct equivalent. | Use Melinoë’s admin access privately. |
+| Get source version | `discourse_source_version`<br>`mcp:repository:read` | No direct equivalent. | Use Melinoë’s admin access privately. |
+| Read source | `discourse_read_source`<br>`mcp:repository:read` | No direct equivalent. | Use Melinoë’s admin access privately. |
+| Search source | `discourse_search_source`<br>`mcp:repository:read` | No direct equivalent. | Use Melinoë’s admin access privately. |
+| List authoring guides | `discourse_list_authoring_guides`<br>`mcp:repository:read` | No direct equivalent. | Use Melinoë’s admin access privately. |
+| Read authoring guide | `discourse_read_authoring_guide`<br>`mcp:repository:read` | No direct equivalent. | Use Melinoë’s admin access privately. |
+| Get query | `discourse_get_query`<br>`mcp:data-explorer:read` | No direct equivalent. | Use Melinoë’s admin access privately. |
+| Run query | `discourse_run_query`<br>`mcp:data-explorer:read` | No direct equivalent. | Check Melinoë’s permission to run this query privately. |
+| Create query | `discourse_create_query`<br>`mcp:data-explorer:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Update query | `discourse_update_query`<br>`mcp:data-explorer:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Delete query | `discourse_delete_query`<br>`mcp:data-explorer:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
 
 #### Themes and webhooks
 
 | Tool | MCP | AI Agent (now) | AI Agent (suggested) |
 | --- | --- | --- | --- |
-| List themes | `discourse_list_themes`<br>`mcp:themes:read` | Appearance tools cover a different workflow. | Use Sammy’s admin access privately. |
-| Get theme | `discourse_get_theme`<br>`mcp:themes:read` | No direct equivalent. | Use Sammy’s admin access privately. |
-| Create theme | `discourse_create_theme`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Update theme | `discourse_update_theme`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Delete theme | `discourse_delete_theme`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| List themes | `discourse_list_themes`<br>`mcp:themes:read` | Appearance tools cover a different workflow. | Use Melinoë’s admin access privately. |
+| Get theme | `discourse_get_theme`<br>`mcp:themes:read` | No direct equivalent. | Use Melinoë’s admin access privately. |
+| Create theme | `discourse_create_theme`<br>`mcp:themes:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Update theme | `discourse_update_theme`<br>`mcp:themes:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Delete theme | `discourse_delete_theme`<br>`mcp:themes:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
 | Install theme | `discourse_install_theme`<br>`mcp:themes:write` | Install popular theme covers a limited selection. | Admin requester confirms the source. Execute in the background. |
 | Sync remote theme | `discourse_sync_remote_theme`<br>`mcp:themes:write` | No direct equivalent. | Admin requester confirms the remote. Execute in the background. |
-| Set theme code | `discourse_set_theme_code`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Upload theme asset | `discourse_upload_theme_asset`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Update theme setting | `discourse_update_theme_setting`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Update theme translations | `discourse_update_theme_translations`<br>`mcp:themes:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| List webhooks | `discourse_list_webhooks`<br>`mcp:webhooks:read` | No direct equivalent. | Use Sammy’s admin access privately. |
-| Get webhook | `discourse_get_webhook`<br>`mcp:webhooks:read` | No direct equivalent. | Use Sammy’s admin access privately. |
-| List webhook deliveries | `discourse_list_webhook_events`<br>`mcp:webhooks:read` | No direct equivalent. | Use Sammy’s admin access privately. |
-| Create webhook | `discourse_create_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Update webhook | `discourse_update_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Delete webhook | `discourse_delete_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
-| Ping webhook | `discourse_ping_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Sammy acts after mandatory confirmation. |
+| Set theme code | `discourse_set_theme_code`<br>`mcp:themes:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Upload theme asset | `discourse_upload_theme_asset`<br>`mcp:themes:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Update theme setting | `discourse_update_theme_setting`<br>`mcp:themes:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Update theme translations | `discourse_update_theme_translations`<br>`mcp:themes:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| List webhooks | `discourse_list_webhooks`<br>`mcp:webhooks:read` | No direct equivalent. | Use Melinoë’s admin access privately. |
+| Get webhook | `discourse_get_webhook`<br>`mcp:webhooks:read` | No direct equivalent. | Use Melinoë’s admin access privately. |
+| List webhook deliveries | `discourse_list_webhook_events`<br>`mcp:webhooks:read` | No direct equivalent. | Use Melinoë’s admin access privately. |
+| Create webhook | `discourse_create_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Update webhook | `discourse_update_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Delete webhook | `discourse_delete_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
+| Ping webhook | `discourse_ping_webhook`<br>`mcp:webhooks:write` | No direct equivalent. | Melinoë acts after mandatory confirmation. |
 | Redeliver webhook event | `discourse_redeliver_webhook_event`<br>`mcp:webhooks:write` | No direct equivalent. | Admin requester confirms one delivery. Record the outcome. |
 
 ### Reference feature inventory
