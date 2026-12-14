@@ -23,7 +23,7 @@ Fix that inconsistency first. The same question should have the same answer acro
 | Read topic | `read_private` controls the topic and posts. Embedded tags use public visibility. | Apply the same read policy to posts, category information and tags. |
 | Read post | `read_private` controls the topic and post-number lookup. | Use the same policy for every locator. |
 | Search | `search_private` controls private results. | Keep the option and apply it to keyword and semantic results. |
-| List categories | Lists unrestricted categories. | Add `read_private`, off by default. Filter parents and subcategories for the effective audience. |
+| List categories | Lists unrestricted categories. | Add `read_private`, off by default. Filter parents and subcategories using the same read policy. |
 | List tags | Lists public tags with public topic counts. | Add `read_private`, off by default. Check both names and counts against the permitted topics. |
 
 An existing Agent keeps its saved options. A new option starts off. A site that requires login must still enforce that requirement when a tool asks for public data.
@@ -36,21 +36,22 @@ Melinoë can ask an OAuth client or Toula for the same page of a topic. Given th
 | --- | --- | --- |
 | Can the caller use the tool? | Check site exposure, plugin availability and OAuth scopes. | Check that the Agent has the tool selected and the feature is available. |
 | Who can read the record? | Use the OAuth user’s Guardian. | Start with Melinoë’s Guardian and apply the Agent and tool limits. |
-| Who receives the result? | Return it to the authorized client. | Check the conversation audience before passing private information to the model. |
+| Who receives the result? | Return it to the authorized client. | The model receives the permitted results. Everyone who can read the reply can see what Toula includes. |
 | How does the caller receive it? | Keep the published schema, structured result and errors. | Return enough evidence for an answer within the model’s context budget. |
 
-### Who else can see Toula’s answer?
+### Does it matter where Melinoë asks?
 
-Melinoë’s ability to read Engineering does not give everyone in a public topic the same access. For the first PR, I propose allowing private forum results only in a conversation limited to Melinoë and the authorized Agent. In a shared conversation, use public results that Melinoë can see. If the tool needs personal data, ask Melinoë to continue privately.
+For these five forum readers, the same permissions and tool settings apply in a PM, a public topic or Chat. If Melinoë enables private reads, Toula can include information in a shared reply that other readers cannot access directly. The Configure descriptions should make this clear.
 
-| Melinoë can see Engineering | Tool permits private reads | Conversation | Expected result |
-| --- | --- | --- | --- |
-| Yes | Yes | Private with Toula | Toula can use Engineering content. |
-| Yes | No | Private with Toula | Toula uses public content only. |
-| No | Yes | Private with Toula | Engineering stays out of the results. |
-| Yes | Yes | Public topic | Toula leaves Engineering content out of the model context and reply. |
+| Melinoë can see Engineering | Tool permits private reads | Result in any conversation |
+| --- | --- | --- |
+| Yes | Yes | Toula can use Engineering content. |
+| Yes | No | Toula uses public content only. |
+| No | Yes | Engineering stays out of the results. |
 
-Apply this policy to excerpts, category paths, counts, URLs and tool progress messages. If someone joins during generation, recheck the audience before sending the next protected update or saving the reply.
+A delegated Agent uses Melinoë’s permissions and its own tool settings. A retry uses the permissions of the person who requests it.
+
+[PR #47761](https://github.com/discourse/discourse/pull/47761) keeps the existing behaviour for conversation history and streaming. Joining a conversation does not stop a reply in progress. Personal tools and approved writes have separate rules.
 
 ## 3. How to implement it
 
@@ -58,7 +59,7 @@ Resolve the read policy once in Discourse AI. Each tool supplies its existing op
 
 Keep the operation in the part of Discourse that owns the data. For example, `Category.secured(guardian)` already selects visible categories. A separate query class earns its place when it owns additional shared rules, such as ordering visible posts and checking for the next page.
 
-The MCP adapter parses the request, checks scopes and formats the response. The Agent adapter applies selection, Configure options, audience and approval rules. Both call a local Ruby operation. A site can use the built-in Agent tools without connecting an OAuth client back to its own `/mcp` endpoint. Core MCP must still run with Discourse AI disabled.
+The MCP adapter parses the request, checks scopes and formats the response. The Agent adapter applies tool selection, Configure options and any approval rules for that tool. Both call a local Ruby operation. A site can use the built-in Agent tools without connecting an OAuth client back to its own `/mcp` endpoint. Core MCP must still run with Discourse AI disabled.
 
 ### Permission, authorship and approval
 
@@ -94,7 +95,7 @@ When a change affects ordinary browser behaviour, explain which shared rule requ
 
 ### Melinoë asks for the first two posts in a topic
 
-Topic 42 contains posts 1 to 4. Post 2 is a staff whisper. Melinoë can see the whisper. With private reads enabled in a one-to-one PM, Toula should return posts 1 and 2, just like an MCP client with the same access.
+Topic 42 contains posts 1 to 4. Post 2 is a staff whisper. Melinoë can see the whisper. With private reads enabled, Toula should return posts 1 and 2, just like an MCP client with the same access.
 
 If Melinoë turns off private reads for this tool, Toula should return posts 1 and 3. The next page starts at 4. The whisper uses no page slot.
 
@@ -159,7 +160,7 @@ Workflows keep their existing built-in list of Time, List categories, List users
 
 - Use the same fixtures through MCP dispatch and the selected Agent tool. Compare visible IDs, ordering, page boundaries, errors and resulting records. Assert each surface’s output format separately.
 - Run the Engineering example with a member and a non-member. Include a restricted subcategory, a hidden tag, a shared draft and a deleted post. Check that names and counts respect the same policy.
-- Check login-required sites, a private PM, a shared conversation and a change in membership during generation. Verify what reaches the model as well as what appears in the reply.
+- Check login-required sites. Run the same forum read in a PM and a public topic with the same requester and tool settings. Expect the same visible records. Check delegated reads and retries with a different requester.
 - Change the actor’s access, the target or the Agent’s configuration while an approval is pending. Check authorship, rejection, retries and the recorded result.
 - Run core MCP with AI disabled. Enable the relevant plugins and check the existing browser paths. Select the tool in Manage tools and use a live PM to verify that Toula calls it. Repeat an eligible read through a workflow.
 
@@ -184,7 +185,7 @@ The comparison uses [main at 500c269](https://github.com/discourse/discourse/com
 
 Each row represents one MCP registration. The MCP column gives the published identifier and required OAuth scope on the baseline. A target such as a PM can require additional scopes. All calls use the OAuth user and require the applicable scopes. The Agent columns describe local built-in capabilities. “No direct equivalent” leaves room for related tools with a different contract.
 
-“Configurable read” means public by default with an option to use Melinoë’s permitted private access. “Melinoë writes” identifies the account that acts. Individual tools can still require approval. The recommendations below apply to interactive conversations.
+“Configurable read” means public by default with an option to use Melinoë’s permitted private access. For the five existing forum readers, the conversation type does not change that access. “Melinoë writes” identifies the account that acts. Individual tools can still require approval. The recommendations below apply to interactive conversations.
 
 #### Forum reads and discovery
 
@@ -379,7 +380,7 @@ These 25 items describe the scope of PR #47652. The seven proposed PRs above gro
 22. The Agent runtime adapts structured arguments for Gemini, Cohere and XML calls.
 23. Approval records distinguish the requester from the reviewer. Replay checks configuration, permissions, target identity and audience where applicable.
 24. Forum and Chat notices link to the full proposal when needed. Execution and follow-up have separate recovery paths.
-25. Reply and streaming checks re-evaluate the audience before publishing protected output, including after an approval.
+25. The reference PR rechecks the audience before publishing protected output. This streaming change is outside the scope of PR #47761.
 
 ### C4 diagrams
 
