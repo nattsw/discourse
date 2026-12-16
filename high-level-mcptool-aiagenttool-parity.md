@@ -9,11 +9,11 @@ Main at `30a71f7503`.
 - MCP has 104 core tools in `lib/discourse_mcp/tools` and 15 plugin tools (Chat, Solved, Reactions, Topic Voting, Events, Data Explorer, Documentation).
 - The four category tools are shared with Agents ([#47405](https://github.com/discourse/discourse/pull/47405)). Use them as the pattern: `McpCategoryTool` and `DiscourseMcp::Tools::Categories.read!(id, guardian:)`.
 - Read, Read post, Search, List categories and List tags are Agent-only. [#47761](https://github.com/discourse/discourse/pull/47761) gave them one Guardian helper (`ForumRead#forum_guardian`), a private option and history rechecks.
+- [#47884](https://github.com/discourse/discourse/pull/47884) (PR 0) adds `ConversationAudience`. Read, Read post and Search leave out PMs and whispers unless the conversation is private.
 - Gaps to close:
   - Agent List tags counts topics with `CategoryTagStat`. MCP and the browser use `Tag.topic_count_column`.
   - MCP `GetTopic` shows tags without checking `can_see_tags?(topic)`. The browser and Agent Read check it.
-  - With the private option on, Read and Search can put the requester's PMs and whispers into a shared conversation.
-  - There are two audience checks: `ForumRead#forum_guardian` allows any conversation, and `GetCategory.guardian_for` allows only a two-person conversation.
+  - Get category, Find category, Delete category and Set category permissions still use their own private-conversation checks. Move them to `ConversationAudience` in their own PR.
 
 [#47652](https://github.com/discourse/discourse/pull/47652) (closed) has working code for most tools. Reuse parts of it after you check each caller. Do not copy its new MCP tool names.
 
@@ -25,18 +25,18 @@ The model gets the tool result. Everyone who can read the conversation can see t
 | --- | --- |
 | Public topics, posts, categories and tags | Any conversation |
 | Topics, posts, categories and tags that only the requester can see | Any conversation, when the tool's private option is on |
-| PMs, drafts, bookmarks, notifications, Chat | A two-person conversation between the requester and the bot |
-| Staff-only data: whispers, staff topic counts, category settings, review queue, user admin, site admin | A two-person conversation, and the requester has the staff or admin permission |
+| PMs, drafts, bookmarks, notifications, Chat | A private conversation |
+| Staff-only data: whispers, staff topic counts, category settings, review queue, user admin, site admin | A private conversation, and the requester has the staff or admin permission |
 
-- One audience resolver for all Agent tools. It replaces `ForumRead#forum_guardian` and `GetCategory.guardian_for`.
-- A two-person conversation is what `FindCategory.conversation_member_ids` returns. Group PMs, flagged PMs, official warnings and non-DM Chat channels do not count.
-- Unknown audience: public data only.
+- One audience rule for all Agent tools: `ConversationAudience.private?`.
+- A private conversation is a PM or Chat DM that only the requester and this site's AI bots (system, Agent and LLM users) can read. Group PMs, flagged PMs, official warnings and non-DM Chat channels are shared.
+- Unknown audience counts as shared.
 - Interactive replies: use the requester's Guardian. It must belong to `context.user`.
 - The resolver looks only at the conversation the reply goes to. A reply with no conversation, such as a Workflows AI agent node, counts as a shared conversation.
 - Delegated Agent: same requester and audience as the parent.
 - Each data type has its own Configure option, off by default. Reads and writes have separate options. These options take the place of MCP OAuth scopes.
 - Operations take `audience:` (`:private` or `:shared`). With `:shared`, they leave out PMs and staff-only rows before paging, so page sizes and next-page flags stay correct. MCP always passes `:private`.
-- Record every private read for history replay, as #47761 does for tags, categories and PMs.
+- Record every private read for history replay, as #47761 does for tags, categories and PMs, and as #47884 does with its `private_audience` flag.
 
 ## Writes
 
@@ -49,7 +49,7 @@ The model gets the tool result. Everyone who can read the conversation can see t
 
 ## Worked examples
 
-### Read a page of a topic (PR 2)
+### Read a page of a topic (PR 1)
 
 Topic 42 has posts 1 to 4. Post 2 is a whisper. The request is "2 posts from post 1".
 
@@ -57,9 +57,9 @@ Topic 42 has posts 1 to 4. Post 2 is a whisper. The request is "2 posts from pos
 | --- | --- | --- |
 | Regular member | 1, 3. Next page starts at 4. | 1, 3. Next page starts at 4. |
 | Staff, public topic, private option on | 1, 2. Next page starts at 3. | 1, 3. Next page starts at 4. |
-| Staff, two-person PM with the bot, private option on | 1, 2. Next page starts at 3. | 1, 2. Next page starts at 3. |
+| Staff, private PM with the bot, private option on | 1, 2. Next page starts at 3. | 1, 2. Next page starts at 3. |
 
-Both entry points call one new operation in PR 2:
+Both entry points call one new operation in PR 1:
 
 ```ruby
 TopicReadQuery.call(topic_id: 42, guardian:, audience:, limit: 2, start_post_number: 1)
@@ -71,18 +71,18 @@ TopicReadQuery.call(topic_id: 42, guardian:, audience:, limit: 2, start_post_num
 | Agent reply | `DiscourseAi::Agents::Bot#invoke_tool` → `Read#invoke`. The audience resolver gives the Guardian and the audience. |
 | Workflow | The `ai_agent` node runs the full Agent with a `BotContext` for the node's runner. The `ai_tool` node calls `WorkflowTool#invoke(arguments, actor:)` for a built-in tool. Neither has a conversation, so the audience is `:shared`. |
 
-### Approve a reply to a PM (PR 8)
+### Approve a reply to a PM (PR 7)
 
-A member asks the Agent, in a two-person PM with the bot, to reply to post 3 in a project PM.
+A member asks the Agent, in a private PM with the bot, to reply to post 3 in a project PM.
 
-- The two-person PM decides who can inspect the proposal and who gets the follow-up.
+- The private PM decides who can inspect the proposal and who gets the follow-up.
 - The project PM decides who receives the reply.
 
 1. `ReplyPrivateMessage#validation_error` checks the requester, destination access, posting permission and parent post.
 2. The proposal stores the text, destination, parent, recipients and groups. Chat links to the review queue when it cannot show the full proposal.
 3. `ReviewableAiToolAction#perform_approve(performed_by, args)` checks the reviewer, restores the requester's context, and rechecks the Agent and its options. Rejection ends the proposal without a post.
 4. Under the posting lock, the operation rechecks membership, posting permission, the parent and the recipients. New recipients need a new proposal.
-5. The result is recorded before the follow-up. `Jobs::ResumeAiToolApproval` rechecks the two-person PM. A failed follow-up never repeats the reply.
+5. The result is recorded before the follow-up. `Jobs::ResumeAiToolApproval` rechecks the private PM. A failed follow-up never repeats the reply.
 
 ```ruby
 PrivateMessageActions.reply!(
@@ -107,21 +107,21 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 
 | PR | MCP tools | Agent tools | Changes to approve |
 | --- | --- | --- | --- |
-| 1 | None | Read, Read post, Search, List categories, List tags, Get category, Find category | Add the audience resolver. Read, Read post and Search leave out PMs and whispers in shared conversations. Add the catalog spec. |
-| 2 | `topic_reads.rb`: `read_topic`, `read_topic_posts`, `read_post`, `get_post_replies`, `list_latest_posts`, `get_topic_view_stats`, `topic_list` | Read, Read post, new tools | Paging, selection modes and post ID lookup. Tag visibility comes from `TopicView#visible_tags`, which also fixes MCP PM tags. |
-| 3 | `category_list`, `tag_list`, `search_tag_groups` | List categories, List tags, new tool | Agent tag counts use `Tag.topic_count_column`. Staff counts only in a two-person conversation. |
-| 4 | `search.rb`: `search`, `search_posts`, `filter_topics` | Search, new tools | Depends on the Hot decision. |
-| 5 | `users.rb` profile reads, `groups.rb` reads except membership requests | List users, new tools | Depends on the List users decision. |
-| 6 | `private_messages.rb` reads, `get_draft`, `bookmark_list`, `notification_list` | New tools | Two-person conversations only. |
-| 7 | Chat reads, Events, Documentation reads | New tools | One PR for each plugin. |
-| 8 | `reply_private_message` | New tool | Approval for a requester write, end to end. |
-| 9 | `topic_writes.rb` | Edit post, Close topic, new tools | Keep existing attribution. |
-| 10 | PM writes, draft writes, `upload_file`, `update_user`, `user_status_set` | New tools | The requester acts. |
-| 11 | Chat, Solved, Reactions, Topic Voting and Documentation writes | Mark as solved, new tools | One PR for each plugin. |
-| 12 | `moderation.rb`, user moderation | List reviewables, Perform reviewable action, Suspend user, Silence user, new tools | Staff-only data rules. |
-| 13 | `groups.rb` writes and membership requests, `tag_groups.rb`, `list_users`, `create_user`, `manage_user_activation` | New tools | Depends on the group grants decision. |
-| 14 | `site_settings.rb`, `reports.rb`, `setup_guide.rb`, `source.rb`, `authoring_guides.rb`, Data Explorer | Change site setting, Read site setting, Search settings, new tools | Admin only. |
-| 15 | `themes.rb`, `theme_management.rb`, `web_hooks.rb` | Install popular theme, new tools | Record the result of background and external work. |
+| 0 | None | Read, Read post, Search | [#47884](https://github.com/discourse/discourse/pull/47884), a follow-up to #47761. Adds `ConversationAudience`. Read, Read post and Search leave out PMs and whispers in shared conversations. History drops them when a private conversation gains a reader. |
+| 1 | `topic_reads.rb`: `read_topic`, `read_topic_posts`, `read_post`, `get_post_replies`, `list_latest_posts`, `get_topic_view_stats`, `topic_list` | Read, Read post, new tools | Paging, selection modes and post ID lookup. Tag visibility comes from `TopicView#visible_tags`, which also fixes MCP PM tags. Add the catalog spec. |
+| 2 | `category_list`, `tag_list`, `search_tag_groups` | List categories, List tags, new tool | Agent tag counts use `Tag.topic_count_column`. Staff counts only in a private conversation. |
+| 3 | `search.rb`: `search`, `search_posts`, `filter_topics` | Search, new tools | Depends on the Hot decision. |
+| 4 | `users.rb` profile reads, `groups.rb` reads except membership requests | List users, new tools | Depends on the List users decision. |
+| 5 | `private_messages.rb` reads, `get_draft`, `bookmark_list`, `notification_list` | New tools | Private conversation conversations only. |
+| 6 | Chat reads, Events, Documentation reads | New tools | One PR for each plugin. |
+| 7 | `reply_private_message` | New tool | Approval for a requester write, end to end. |
+| 8 | `topic_writes.rb` | Edit post, Close topic, new tools | Keep existing attribution. |
+| 9 | PM writes, draft writes, `upload_file`, `update_user`, `user_status_set` | New tools | The requester acts. |
+| 10 | Chat, Solved, Reactions, Topic Voting and Documentation writes | Mark as solved, new tools | One PR for each plugin. |
+| 11 | `moderation.rb`, user moderation | List reviewables, Perform reviewable action, Suspend user, Silence user, new tools | Staff-only data rules. |
+| 12 | `groups.rb` writes and membership requests, `tag_groups.rb`, `list_users`, `create_user`, `manage_user_activation` | New tools | Depends on the group grants decision. |
+| 13 | `site_settings.rb`, `reports.rb`, `setup_guide.rb`, `source.rb`, `authoring_guides.rb`, Data Explorer | Change site setting, Read site setting, Search settings, new tools | Admin only. |
+| 14 | `themes.rb`, `theme_management.rb`, `web_hooks.rb` | Install popular theme, new tools | Record the result of background and external work. |
 
 The catalog spec (PR 1) lists every registered MCP tool with its Agent tool, or with the reason it is not for Agents. It fails when someone adds an MCP tool without an entry.
 
@@ -165,21 +165,21 @@ Before merge
 
 | Decision | Proposal | Blocks |
 | --- | --- | --- |
-| Do Agent tools follow the MCP exposure settings? | No. Manage tools controls Agents. | PR 2 |
-| What does Hot mean? | Agents use native Hot. MCP keeps daily Top until its clients can move. | PR 4 |
-| Does List users match `list_directory_items` or `list_users`? | `list_directory_items`. `list_users` is staff data. | PR 5 |
-| Can an admin read a PM they have not joined? | No. Agent PM reads need membership. | PR 6 |
-| Should Chat reads mark messages as read? | No, for both entry points, after checking current MCP clients | PR 7 |
-| Who confirms a personal write? | The requester, in the two-person conversation. Today the staff review queue needs a staff requester. | PR 8 |
-| Which group changes need approval? | Every membership grant, including approved requests | PR 13 |
+| Do Agent tools follow the MCP exposure settings? | No. Manage tools controls Agents. | PR 1 |
+| What does Hot mean? | Agents use native Hot. MCP keeps daily Top until its clients can move. | PR 3 |
+| Does List users match `list_directory_items` or `list_users`? | `list_directory_items`. `list_users` is staff data. | PR 4 |
+| Can an admin read a PM they have not joined? | No. Agent PM reads need membership. | PR 5 |
+| Should Chat reads mark messages as read? | No, for both entry points, after checking current MCP clients | PR 6 |
+| Who confirms a personal write? | The requester, in the private conversation. Today the staff review queue needs a staff requester. | PR 7 |
+| Which group changes need approval? | Every membership grant, including approved requests | PR 12 |
 
 ## Appendix
 
 ### Tool comparison
 
-One row for each MCP tool on main at `30a71f7503`. "Private option" means public by default, with an option to use the requester's access in any conversation. "Two-person" means the two-person conversation rule in [Who can see a result](#who-can-see-a-result). Plugin tools need their plugin enabled.
+One row for each MCP tool on main at `30a71f7503`. "Private option" means public by default, with an option to use the requester's access in any conversation. "Private conversation" means the rule in [Who can see a result](#who-can-see-a-result). Plugin tools need their plugin enabled.
 
-#### PR 2: Topic and post reads
+#### PR 1: Topic and post reads
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
@@ -191,23 +191,23 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Get topic view stats | `discourse_get_topic_view_stats`<br>`mcp:content:read` | None | Private option |
 | List topics | `discourse_topic_list`<br>`mcp:content:read` | None | Private option |
 
-#### PR 3: Categories and tags
+#### PR 2: Categories and tags
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
 | List categories | `discourse_category_list`<br>`mcp:content:read` | `read_private` (#47761). Parents and subcategories follow the reader. | Share the MCP operation. Keep the Agent output format. |
-| List tags | `discourse_tag_list`<br>`mcp:content:read` | `read_private` (#47761). Private counts come from `CategoryTagStat`. | Counts from `Tag.topic_count_column`. Staff counts only in two-person. |
+| List tags | `discourse_tag_list`<br>`mcp:content:read` | `read_private` (#47761). Private counts come from `CategoryTagStat`. | Counts from `Tag.topic_count_column`. Staff counts only in a private conversation. |
 | Search tag groups | `discourse_search_tag_groups`<br>`mcp:content:read` | None | Private option |
 
-#### PR 4: Search
+#### PR 3: Search
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
 | Search topics | `discourse_search`<br>`mcp:content:read` | Search with `search_private`. Tags follow the reader. | Keep Search and its options. Add topic results. |
-| Search posts | `discourse_search_posts`<br>`mcp:content:read` | Search finds posts, with no post search contract. | Private option. PM results only in two-person. |
+| Search posts | `discourse_search_posts`<br>`mcp:content:read` | Search finds posts, with no post search contract. | Private option. PM results only in a private conversation. |
 | Filter topics | `discourse_filter_topics`<br>`mcp:content:read` | None | Private option. Hot follows the open decision. |
 
-#### PR 5: Profiles and groups
+#### PR 4: Profiles and groups
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
@@ -221,34 +221,34 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | List group members | `discourse_list_group_members`<br>`mcp:groups:read` | None | Private option |
 | List group posts | `discourse_list_group_posts`<br>`mcp:groups:read` | None | Private option |
 
-#### PR 6: Personal reads
+#### PR 5: Personal reads
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Get current user | `discourse_current_user_get`<br>`mcp:profile:read` | None | Two-person |
-| Get draft | `discourse_get_draft`<br>`mcp:drafts:read` | Draft reference has a different purpose. | Two-person. The requester's own drafts. |
-| List bookmarks | `discourse_bookmark_list`<br>`mcp:content:read` | None | Two-person |
-| List notifications | `discourse_notification_list`<br>`mcp:content:read` | None | Two-person |
-| List private messages | `discourse_list_private_messages`<br>`mcp:private-messages:read` | None | Two-person |
-| Read private message | `discourse_read_private_message`<br>`mcp:private-messages:read` | None | Two-person. The requester is a member of the PM. |
+| Get current user | `discourse_current_user_get`<br>`mcp:profile:read` | None | Private conversation |
+| Get draft | `discourse_get_draft`<br>`mcp:drafts:read` | Draft reference has a different purpose. | Private conversation. The requester's own drafts. |
+| List bookmarks | `discourse_bookmark_list`<br>`mcp:content:read` | None | Private conversation |
+| List notifications | `discourse_notification_list`<br>`mcp:content:read` | None | Private conversation |
+| List private messages | `discourse_list_private_messages`<br>`mcp:private-messages:read` | None | Private conversation |
+| Read private message | `discourse_read_private_message`<br>`mcp:private-messages:read` | None | Private conversation. The requester is a member of the PM. |
 
-#### PR 7: Plugin reads
+#### PR 6: Plugin reads
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| List Chat channels | `chat_channel_list`<br>`chat:read` | None | Two-person |
-| Get Chat messages | `discourse_get_chat_messages`<br>`chat:read` | None | Two-person. Read state follows the open decision. |
+| List Chat channels | `chat_channel_list`<br>`chat:read` | None | Private conversation |
+| Get Chat messages | `discourse_get_chat_messages`<br>`chat:read` | None | Private conversation. Read state follows the open decision. |
 | List events | `discourse_calendar_event_list`<br>`discourse-calendar:read` | None | Private option |
 | Read documentation index | `discourse_documentation_index_read`<br>`discourse-doc-categories:read_index` | None | Private option |
-| List unindexed documentation topics | `discourse_documentation_index_list_unindexed_topics`<br>`discourse-doc-categories:read_index` | None | Two-person. The requester can edit the index. |
+| List unindexed documentation topics | `discourse_documentation_index_list_unindexed_topics`<br>`discourse-doc-categories:read_index` | None | Private conversation. The requester can edit the index. |
 
-#### PR 8: Approval with one PM reply
+#### PR 7: Approval with one PM reply
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
 | Reply private message | `discourse_reply_private_message`<br>`mcp:private-messages:write` | None | The requester sends after confirmation. Recheck recipients. |
 
-#### PR 9: Topic and post writes
+#### PR 8: Topic and post writes
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
@@ -260,19 +260,19 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Pin or unpin topic | `discourse_set_topic_pin`<br>`mcp:moderation:write` | None | The requester acts. The approval setting applies. |
 | Delete or restore post | `discourse_post_set_deleted`<br>`mcp:content:write` | None | The requester acts. The approval setting applies. |
 
-#### PR 10: Personal writes
+#### PR 9: Personal writes
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
 | Create private message | `discourse_create_private_message`<br>`mcp:private-messages:write` | None | The requester sends after confirming the text and recipients. |
 | Invite to private message | `discourse_invite_to_private_message`<br>`mcp:private-messages:write` | None | The requester confirms the invitee and the PM. |
-| Save draft | `discourse_save_draft`<br>`mcp:drafts:write` | None | Two-person. The requester acts. |
-| Delete draft | `discourse_delete_draft`<br>`mcp:drafts:write` | None | Two-person. The requester acts. |
+| Save draft | `discourse_save_draft`<br>`mcp:drafts:write` | None | Private conversation. The requester acts. |
+| Delete draft | `discourse_delete_draft`<br>`mcp:drafts:write` | None | Private conversation. The requester acts. |
 | Upload file | `discourse_upload_file`<br>`mcp:content:write` | None | The requester acts. The approval setting applies. |
-| Update user | `discourse_update_user`<br>`mcp:profile:write` | None | Two-person. The requester acts. |
-| Set user status | `discourse_user_status_set`<br>`mcp:content:write` | None | Two-person. The requester acts. |
+| Update user | `discourse_update_user`<br>`mcp:profile:write` | None | Private conversation. The requester acts. |
+| Set user status | `discourse_user_status_set`<br>`mcp:content:write` | None | Private conversation. The requester acts. |
 
-#### PR 11: Plugin writes
+#### PR 10: Plugin writes
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
@@ -282,70 +282,70 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Set topic vote | `discourse_topic_voting_vote_set`<br>`discourse-topic-voting:write` | None | The requester acts. The approval setting applies. |
 | Edit documentation index | `discourse_documentation_index_patch`<br>`discourse-doc-categories:write_index` | None | The requester acts after confirmation. |
 
-#### PR 12: Moderation
+#### PR 11: Moderation
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Get review queue count | `discourse_get_review_queue_count`<br>`mcp:moderation:read` | List reviewables gives queue context. | Staff, two-person |
-| List reviewables | `discourse_list_reviewables`<br>`mcp:moderation:read` | Uses the context user's queue permissions. | Staff, two-person |
-| List reviewable topics | `discourse_list_reviewable_topics`<br>`mcp:moderation:read` | None | Staff, two-person |
-| Get reviewable | `discourse_get_reviewable`<br>`mcp:moderation:read` | List reviewables returns summaries. | Staff, two-person |
-| Get user moderation summary | `discourse_get_user_moderation_summary`<br>`mcp:moderation:read` | None | Staff, two-person |
-| Get post revision | `discourse_get_post_revision`<br>`mcp:moderation:read` | None | Staff, two-person |
+| Get review queue count | `discourse_get_review_queue_count`<br>`mcp:moderation:read` | List reviewables gives queue context. | Staff, private conversation |
+| List reviewables | `discourse_list_reviewables`<br>`mcp:moderation:read` | Uses the context user's queue permissions. | Staff, private conversation |
+| List reviewable topics | `discourse_list_reviewable_topics`<br>`mcp:moderation:read` | None | Staff, private conversation |
+| Get reviewable | `discourse_get_reviewable`<br>`mcp:moderation:read` | List reviewables returns summaries. | Staff, private conversation |
+| Get user moderation summary | `discourse_get_user_moderation_summary`<br>`mcp:moderation:read` | None | Staff, private conversation |
+| Get post revision | `discourse_get_post_revision`<br>`mcp:moderation:read` | None | Staff, private conversation |
 | Perform reviewable action | `discourse_perform_reviewable_action`<br>`mcp:moderation:write` | The bot acts with the context user's queue permissions. | Keep the bot as actor. Keep human-only decisions. |
 | Suspend user | `discourse_suspend_user`<br>`mcp:moderation:write` | A human reviewer acts after approval. | No change |
 | Unsuspend user | `discourse_unsuspend_user`<br>`mcp:moderation:write` | None | A human reviewer acts after approval. |
 | Silence user | `discourse_silence_user`<br>`mcp:moderation:write` | A human reviewer acts after approval. | No change |
 | Unsilence user | `discourse_unsilence_user`<br>`mcp:moderation:write` | None | A human reviewer acts after approval. |
 
-#### PR 13: Group, tag group and account administration
+#### PR 12: Group, tag group and account administration
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| List group membership requests | `discourse_list_group_membership_requests`<br>`mcp:groups:read` | None | Two-person. The requester owns the group or is staff. |
+| List group membership requests | `discourse_list_group_membership_requests`<br>`mcp:groups:read` | None | Private conversation. The requester owns the group or is staff. |
 | Create group | `discourse_create_group`<br>`mcp:groups:write` | None | The requester acts after confirmation. |
 | Update group | `discourse_update_group`<br>`mcp:groups:write` | None | The requester acts. Confirm privilege and admission changes. |
 | Delete group | `discourse_delete_group`<br>`mcp:groups:write` | None | The requester acts after confirmation. |
 | Manage group members | `discourse_manage_group_members`<br>`mcp:groups:write` | None | The requester acts. Confirm every grant. |
 | Invite group members | `discourse_invite_group_members`<br>`mcp:groups:write` | None | The requester acts after confirmation. |
 | Manage group owners | `discourse_manage_group_owners`<br>`mcp:groups:write` | None | The requester acts after confirmation. |
-| Manage group membership | `discourse_manage_group_membership`<br>`mcp:groups:write` | None | Two-person. The requester joins or leaves. |
+| Manage group membership | `discourse_manage_group_membership`<br>`mcp:groups:write` | None | Private conversation. The requester joins or leaves. |
 | Handle group membership request | `discourse_handle_group_membership_request`<br>`mcp:groups:write` | None | The requester decides. Confirm grants. |
-| List tag groups | `discourse_list_tag_groups`<br>`mcp:tag-groups:read` | None | Staff, two-person |
-| Get tag group | `discourse_get_tag_group`<br>`mcp:tag-groups:read` | None | Staff, two-person |
+| List tag groups | `discourse_list_tag_groups`<br>`mcp:tag-groups:read` | None | Staff, private conversation |
+| Get tag group | `discourse_get_tag_group`<br>`mcp:tag-groups:read` | None | Staff, private conversation |
 | Create tag group | `discourse_create_tag_group`<br>`mcp:tag-groups:write` | None | The requester acts after confirmation. |
 | Update tag group | `discourse_update_tag_group`<br>`mcp:tag-groups:write` | None | The requester acts after confirmation. |
 | Delete tag group | `discourse_delete_tag_group`<br>`mcp:tag-groups:write` | None | The requester acts after confirmation. |
-| List user accounts | `discourse_list_users`<br>`mcp:users:read` | List users has different filters and output. | Staff, two-person |
+| List user accounts | `discourse_list_users`<br>`mcp:users:read` | List users has different filters and output. | Staff, private conversation |
 | Create user account | `discourse_create_user`<br>`mcp:users:write` | None | The requester acts after confirmation. |
 | Manage user activation | `discourse_manage_user_activation`<br>`mcp:users:write` | None | The requester acts after confirmation. |
 
-#### PR 14: Site administration and Data Explorer
+#### PR 13: Site administration and Data Explorer
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| List site settings | `discourse_list_site_settings`<br>`mcp:site-settings:read` | Search settings and Read site setting cover parts of it. | Admin, two-person |
+| List site settings | `discourse_list_site_settings`<br>`mcp:site-settings:read` | Search settings and Read site setting cover parts of it. | Admin, private conversation |
 | Update site setting | `discourse_update_site_setting`<br>`mcp:site-settings:write` | Change site setting supports reviewed changes. | Admin, after approval. Keep plugin vetoes. |
-| List reports | `discourse_list_reports`<br>`mcp:reports:read` | None | Staff, two-person |
-| Get report | `discourse_get_report`<br>`mcp:reports:read`, plus `mcp:private-messages:read` for sensitive reports | None | Staff, two-person |
-| Get setup guide | `discourse_get_setup_guide`<br>`mcp:site-settings:read` | None | Admin, two-person |
-| Get source version | `discourse_source_version`<br>`mcp:repository:read` | None | Admin, two-person |
-| Read source | `discourse_read_source`<br>`mcp:repository:read` | None | Admin, two-person |
-| Search source | `discourse_search_source`<br>`mcp:repository:read` | None | Admin, two-person |
-| List authoring guides | `discourse_list_authoring_guides`<br>`mcp:repository:read` | None | Admin, two-person |
-| Read authoring guide | `discourse_read_authoring_guide`<br>`mcp:repository:read` | None | Admin, two-person |
-| Get query | `discourse_get_query`<br>`mcp:data-explorer:read` | None | Admin, two-person |
-| Run query | `discourse_run_query`<br>`mcp:data-explorer:read` | None | Two-person. The requester can run this query. |
+| List reports | `discourse_list_reports`<br>`mcp:reports:read` | None | Staff, private conversation |
+| Get report | `discourse_get_report`<br>`mcp:reports:read`, plus `mcp:private-messages:read` for sensitive reports | None | Staff, private conversation |
+| Get setup guide | `discourse_get_setup_guide`<br>`mcp:site-settings:read` | None | Admin, private conversation |
+| Get source version | `discourse_source_version`<br>`mcp:repository:read` | None | Admin, private conversation |
+| Read source | `discourse_read_source`<br>`mcp:repository:read` | None | Admin, private conversation |
+| Search source | `discourse_search_source`<br>`mcp:repository:read` | None | Admin, private conversation |
+| List authoring guides | `discourse_list_authoring_guides`<br>`mcp:repository:read` | None | Admin, private conversation |
+| Read authoring guide | `discourse_read_authoring_guide`<br>`mcp:repository:read` | None | Admin, private conversation |
+| Get query | `discourse_get_query`<br>`mcp:data-explorer:read` | None | Admin, private conversation |
+| Run query | `discourse_run_query`<br>`mcp:data-explorer:read` | None | Private conversation. The requester can run this query. |
 | Create query | `discourse_create_query`<br>`mcp:data-explorer:write` | None | The requester acts after confirmation. |
 | Update query | `discourse_update_query`<br>`mcp:data-explorer:write` | None | The requester acts after confirmation. |
 | Delete query | `discourse_delete_query`<br>`mcp:data-explorer:write` | None | The requester acts after confirmation. |
 
-#### PR 15: Themes and webhooks
+#### PR 14: Themes and webhooks
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| List themes | `discourse_list_themes`<br>`mcp:themes:read` | Appearance tools cover a different workflow. | Admin, two-person |
-| Get theme | `discourse_get_theme`<br>`mcp:themes:read` | None | Admin, two-person |
+| List themes | `discourse_list_themes`<br>`mcp:themes:read` | Appearance tools cover a different workflow. | Admin, private conversation |
+| Get theme | `discourse_get_theme`<br>`mcp:themes:read` | None | Admin, private conversation |
 | Create theme | `discourse_create_theme`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
 | Update theme | `discourse_update_theme`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
 | Delete theme | `discourse_delete_theme`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
@@ -355,9 +355,9 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Upload theme asset | `discourse_upload_theme_asset`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
 | Update theme setting | `discourse_update_theme_setting`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
 | Update theme translations | `discourse_update_theme_translations`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
-| List webhooks | `discourse_list_webhooks`<br>`mcp:webhooks:read` | None | Admin, two-person |
-| Get webhook | `discourse_get_webhook`<br>`mcp:webhooks:read` | None | Admin, two-person |
-| List webhook deliveries | `discourse_list_webhook_events`<br>`mcp:webhooks:read` | None | Admin, two-person |
+| List webhooks | `discourse_list_webhooks`<br>`mcp:webhooks:read` | None | Admin, private conversation |
+| Get webhook | `discourse_get_webhook`<br>`mcp:webhooks:read` | None | Admin, private conversation |
+| List webhook deliveries | `discourse_list_webhook_events`<br>`mcp:webhooks:read` | None | Admin, private conversation |
 | Create webhook | `discourse_create_webhook`<br>`mcp:webhooks:write` | None | The requester acts after confirmation. |
 | Update webhook | `discourse_update_webhook`<br>`mcp:webhooks:write` | None | The requester acts after confirmation. |
 | Delete webhook | `discourse_delete_webhook`<br>`mcp:webhooks:write` | None | The requester acts after confirmation. |
@@ -368,7 +368,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Get category | `discourse_get_category`<br>`mcp:categories:read` | Shared. Two-person, with category management rights. | Move to the audience resolver in PR 1. |
+| Get category | `discourse_get_category`<br>`mcp:categories:read` | Shared. Exactly the requester and one bot, with category management rights. | Move to `ConversationAudience` in its own PR. |
 | Create category | `discourse_create_category`<br>`mcp:categories:write` | Shared. The requester acts directly or the reviewer after approval. | No change |
 | Update category | `discourse_update_category`<br>`mcp:categories:write` | Shared. The requester acts directly or the reviewer after approval. | No change |
 | Delete category | `discourse_delete_category`<br>`mcp:categories:write` | Shared. The requester acts directly or the reviewer after approval. | No change |
@@ -379,121 +379,121 @@ The Agent class and the operation each MCP tool uses in [#47652 at 836cc44](http
 
 | PR | MCP tool | Agent class | Agent on main | Operation |
 | --- | --- | --- | --- | --- |
-| 2 | `discourse_read_topic` | `Read` | Existing | `TopicReadQuery` |
-| 2 | `discourse_read_topic_posts` | `Read` | Existing | `TopicPostSelectionQuery` |
-| 2 | `discourse_read_post` | `ReadPost` | Existing | `PostReadQuery` |
-| 2 | `discourse_get_post_replies` | `GetPostReplies` | New | `PostRepliesQuery` |
-| 2 | `discourse_list_latest_posts` | `ListLatestPosts` | New | `LatestPostsQuery` |
-| 2 | `discourse_get_topic_view_stats` | `GetTopicViewStats` | New | `TopicViewStatsQuery` |
-| 2 | `discourse_topic_list` | `ListTopics` | New | `TopicListingQuery` |
-| 3 | `discourse_category_list` | `ListCategories` | Existing | `Category.secured` |
-| 3 | `discourse_tag_list` | `ListTags` | Existing | `DiscourseTagging.visible_tags` |
-| 3 | `discourse_search_tag_groups` | `SearchTagGroups` | New | `TagGroupSearch` |
-| 4 | `discourse_search` | `SearchTopics` | New | `ForumSearchQuery` |
-| 4 | `discourse_search_posts` | `SearchPosts` | New | `ForumSearchQuery` |
-| 4 | `discourse_filter_topics` | `FilterTopics` | New | `TopicListingQuery` |
-| 5 | `discourse_get_user` | `GetUser` | New | `UserProfileReadQuery` |
-| 5 | `discourse_list_user_posts` | `ListUserPosts` | New | `UserProfileReadQuery` |
-| 5 | `discourse_get_user_summary` | `GetUserSummary` | New | `UserProfileReadQuery` |
-| 5 | `discourse_list_user_actions` | `ListUserActions` | New | `UserProfileReadQuery` |
-| 5 | `discourse_list_directory_items` | `ListDirectoryItems` | New | `DirectoryItemsQuery` |
-| 5 | `discourse_list_groups` | `ListGroups` | New | `GroupDirectoryQuery` |
-| 5 | `discourse_get_group` | `GetGroup` | New | `GroupDirectoryQuery` |
-| 5 | `discourse_list_group_members` | `ListGroupMembers` | New | `GroupDirectoryQuery` |
-| 5 | `discourse_list_group_posts` | `ListGroupPosts` | New | `Group#posts_page` |
-| 6 | `discourse_current_user_get` | `GetCurrentUser` | New | `User` |
-| 6 | `discourse_get_draft` | `GetDraft` | New | `Draft` |
-| 6 | `discourse_bookmark_list` | `ListBookmarks` | New | `BookmarkQuery` |
-| 6 | `discourse_notification_list` | `ListNotifications` | New | `Notification::Feed` |
-| 6 | `discourse_list_private_messages` | `ListPrivateMessages` | New | `PrivateMessageReadQuery` |
-| 6 | `discourse_read_private_message` | `ReadPrivateMessage` | New | `PrivateMessageReadQuery` |
-| 7 | `chat_channel_list` | `ListChatChannels` | New | `Chat::ListUserChannels` |
-| 7 | `discourse_get_chat_messages` | `GetChatMessages` | New | `Chat::ListChannelMessages` |
-| 7 | `discourse_calendar_event_list` | `ListEvents` | New | `DiscourseEvents::Events::Finder` |
-| 7 | `discourse_documentation_index_read` | `ReadDocumentationIndex` | New | `Documentation::Index` |
-| 7 | `discourse_documentation_index_list_unindexed_topics` | `ListUnindexedDocumentationTopics` | New | `UnindexedTopicsList` |
-| 8 | `discourse_reply_private_message` | `ReplyPrivateMessage` | New | `PrivateMessageActions` |
-| 9 | `discourse_create_topic` | `CreateTopic` | New | `NewPostManager` |
-| 9 | `discourse_create_post` | `CreatePost` | New | `NewPostManager` |
-| 9 | `discourse_update_post` | `EditPost` | Existing | `PostRevisor` |
-| 9 | `discourse_update_topic` | `UpdateTopic` | New | `PostRevisor` |
-| 9 | `discourse_post_set_deleted` | `SetPostDeleted` | New | `PostDestroyer` |
-| 9 | `discourse_set_topic_pin` | `SetTopicPin` | New | `TopicStatusUpdater` |
-| 9 | `discourse_set_topic_closed` | `CloseTopic` | Existing | `TopicStatusUpdater` |
-| 10 | `discourse_create_private_message` | `CreatePrivateMessage` | New | `PrivateMessageActions` |
-| 10 | `discourse_invite_to_private_message` | `InviteToPrivateMessage` | New | `PrivateMessageActions` |
-| 10 | `discourse_save_draft` | `SaveDraft` | New | `Draft` |
-| 10 | `discourse_delete_draft` | `DeleteDraft` | New | `Draft` |
-| 10 | `discourse_upload_file` | `UploadFile` | New | `UploadCreator` |
-| 10 | `discourse_update_user` | `UpdateUser` | New | `UserUpdater` |
-| 10 | `discourse_user_status_set` | `SetUserStatus` | New | `User#update_status!` |
-| 11 | `chat_message_create` | `CreateChatMessage` | New | `Chat::CreateMessage` |
-| 11 | `discourse_solved_solution_set` | `MarkAsSolved` | Existing | `SolvedTopic.set_solution` |
-| 11 | `discourse_reactions_post_reaction_set` | `TogglePostReaction` | New | `PostReaction::Toggle` |
-| 11 | `discourse_topic_voting_vote_set` | `SetTopicVote` | New | `Vote.set_for_topic` |
-| 11 | `discourse_documentation_index_patch` | `EditDocumentationIndex` | New | `IndexPatcher` |
-| 12 | `discourse_get_review_queue_count` | `GetReviewQueueCount` | New | `Reviewable` |
-| 12 | `discourse_list_reviewables` | `ListReviewables` | Existing | `Reviewable` |
-| 12 | `discourse_list_reviewable_topics` | `ListReviewableTopics` | New | `Reviewable` |
-| 12 | `discourse_get_reviewable` | `GetReviewable` | New | `Reviewable` |
-| 12 | `discourse_get_user_moderation_summary` | `GetUserModerationSummary` | New | `User` |
-| 12 | `discourse_get_post_revision` | `GetPostRevision` | New | `PostRevision` |
-| 12 | `discourse_perform_reviewable_action` | `PerformReviewableAction` | Existing | `Reviewable` |
-| 12 | `discourse_suspend_user` | `SuspendUser` | Existing | `UserModerationActions` |
-| 12 | `discourse_unsuspend_user` | `UnsuspendUser` | New | `UserModerationActions` |
-| 12 | `discourse_silence_user` | `SilenceUser` | Existing | `UserModerationActions` |
-| 12 | `discourse_unsilence_user` | `UnsilenceUser` | New | `UserModerationActions` |
-| 13 | `discourse_list_group_membership_requests` | `ListGroupMembershipRequests` | New | `GroupDirectoryQuery` |
-| 13 | `discourse_create_group` | `CreateGroup` | New | `Groups::Create` |
-| 13 | `discourse_update_group` | `UpdateGroup` | New | `GroupUpdater` |
-| 13 | `discourse_delete_group` | `DeleteGroup` | New | `GroupDestroyer` |
-| 13 | `discourse_manage_group_members` | `ManageGroupMembers` | New | `GroupMemberAdder`, `GroupMemberRemover` |
-| 13 | `discourse_invite_group_members` | `InviteGroupMembers` | New | `GroupMemberAdder` |
-| 13 | `discourse_manage_group_owners` | `ManageGroupOwners` | New | `GroupOwnerManager` |
-| 13 | `discourse_manage_group_membership` | `ManageGroupMembership` | New | `GroupSelfMembership`, `GroupMembershipRequester` |
-| 13 | `discourse_handle_group_membership_request` | `HandleGroupMembershipRequest` | New | `GroupMembershipRequestHandler` |
-| 13 | `discourse_list_tag_groups` | `ListTagGroups` | New | `TagGroup` |
-| 13 | `discourse_get_tag_group` | `GetTagGroup` | New | `TagGroup` |
-| 13 | `discourse_create_tag_group` | `CreateTagGroup` | New | `TagGroupCreator` |
-| 13 | `discourse_update_tag_group` | `UpdateTagGroup` | New | `TagGroupUpdater` |
-| 13 | `discourse_delete_tag_group` | `DeleteTagGroup` | New | `TagGroupDestroyer` |
-| 13 | `discourse_list_users` | `ListUserAccounts` | New | `AdminUserIndexQuery` |
-| 13 | `discourse_create_user` | `CreateUserAccount` | New | `UserCreator` |
-| 13 | `discourse_manage_user_activation` | `ManageUserActivation` | New | `UserActivation` |
-| 14 | `discourse_list_site_settings` | `ListSiteSettings` | New | `SiteSettingAdministration` |
-| 14 | `discourse_update_site_setting` | `UpdateSiteSetting` | New | `SiteSettingAdministration` |
-| 14 | `discourse_list_reports` | `ListReports` | New | `Reports::ListQuery` |
-| 14 | `discourse_get_report` | `GetReport` | New | `Reports::Read` |
-| 14 | `discourse_get_setup_guide` | `GetSetupGuide` | New | `SiteSetupGuide` |
-| 14 | `discourse_source_version` | `GetSourceVersion` | New | `RepositorySource` |
-| 14 | `discourse_read_source` | `ReadSource` | New | `RepositorySource` |
-| 14 | `discourse_search_source` | `SearchSource` | New | `RepositorySource` |
-| 14 | `discourse_list_authoring_guides` | `ListAuthoringGuides` | New | `AuthoringGuides` |
-| 14 | `discourse_read_authoring_guide` | `ReadAuthoringGuide` | New | `AuthoringGuides` |
-| 14 | `discourse_get_query` | `GetQuery` | New | `QueryOperations` |
-| 14 | `discourse_run_query` | `RunQuery` | New | `QueryOperations` |
-| 14 | `discourse_create_query` | `CreateSavedQuery` | New | `QueryOperations` |
-| 14 | `discourse_update_query` | `UpdateQuery` | New | `QueryOperations` |
-| 14 | `discourse_delete_query` | `DeleteQuery` | New | `QueryOperations` |
-| 15 | `discourse_list_themes` | `ListThemes` | New | `ThemeAdministration` |
-| 15 | `discourse_get_theme` | `GetTheme` | New | `ThemeAdministration` |
-| 15 | `discourse_create_theme` | `CreateTheme` | New | `ThemeAdministration` |
-| 15 | `discourse_update_theme` | `UpdateTheme` | New | `ThemeAdministration` |
-| 15 | `discourse_delete_theme` | `DeleteTheme` | New | `ThemeAdministration` |
-| 15 | `discourse_install_theme` | `InstallTheme` | New | `ThemeAdministration` |
-| 15 | `discourse_sync_remote_theme` | `SyncRemoteTheme` | New | `ThemeAdministration` |
-| 15 | `discourse_set_theme_code` | `SetThemeCode` | New | `ThemeAdministration` |
-| 15 | `discourse_upload_theme_asset` | `UploadThemeAsset` | New | `ThemeAdministration` |
-| 15 | `discourse_update_theme_setting` | `UpdateThemeSetting` | New | `ThemeAdministration` |
-| 15 | `discourse_update_theme_translations` | `UpdateThemeTranslations` | New | `ThemeAdministration` |
-| 15 | `discourse_list_webhooks` | `ListWebhooks` | New | `WebHookAdministration` |
-| 15 | `discourse_get_webhook` | `GetWebhook` | New | `WebHookAdministration` |
-| 15 | `discourse_list_webhook_events` | `ListWebhookDeliveries` | New | `WebHookAdministration` |
-| 15 | `discourse_create_webhook` | `CreateWebhook` | New | `WebHookAdministration` |
-| 15 | `discourse_update_webhook` | `UpdateWebhook` | New | `WebHookAdministration` |
-| 15 | `discourse_delete_webhook` | `DeleteWebhook` | New | `WebHookAdministration` |
-| 15 | `discourse_ping_webhook` | `PingWebhook` | New | `WebHookAdministration` |
-| 15 | `discourse_redeliver_webhook_event` | `RedeliverWebhookEvent` | New | `WebHookAdministration` |
+| 1 | `discourse_read_topic` | `Read` | Existing | `TopicReadQuery` |
+| 1 | `discourse_read_topic_posts` | `Read` | Existing | `TopicPostSelectionQuery` |
+| 1 | `discourse_read_post` | `ReadPost` | Existing | `PostReadQuery` |
+| 1 | `discourse_get_post_replies` | `GetPostReplies` | New | `PostRepliesQuery` |
+| 1 | `discourse_list_latest_posts` | `ListLatestPosts` | New | `LatestPostsQuery` |
+| 1 | `discourse_get_topic_view_stats` | `GetTopicViewStats` | New | `TopicViewStatsQuery` |
+| 1 | `discourse_topic_list` | `ListTopics` | New | `TopicListingQuery` |
+| 2 | `discourse_category_list` | `ListCategories` | Existing | `Category.secured` |
+| 2 | `discourse_tag_list` | `ListTags` | Existing | `DiscourseTagging.visible_tags` |
+| 2 | `discourse_search_tag_groups` | `SearchTagGroups` | New | `TagGroupSearch` |
+| 3 | `discourse_search` | `SearchTopics` | New | `ForumSearchQuery` |
+| 3 | `discourse_search_posts` | `SearchPosts` | New | `ForumSearchQuery` |
+| 3 | `discourse_filter_topics` | `FilterTopics` | New | `TopicListingQuery` |
+| 4 | `discourse_get_user` | `GetUser` | New | `UserProfileReadQuery` |
+| 4 | `discourse_list_user_posts` | `ListUserPosts` | New | `UserProfileReadQuery` |
+| 4 | `discourse_get_user_summary` | `GetUserSummary` | New | `UserProfileReadQuery` |
+| 4 | `discourse_list_user_actions` | `ListUserActions` | New | `UserProfileReadQuery` |
+| 4 | `discourse_list_directory_items` | `ListDirectoryItems` | New | `DirectoryItemsQuery` |
+| 4 | `discourse_list_groups` | `ListGroups` | New | `GroupDirectoryQuery` |
+| 4 | `discourse_get_group` | `GetGroup` | New | `GroupDirectoryQuery` |
+| 4 | `discourse_list_group_members` | `ListGroupMembers` | New | `GroupDirectoryQuery` |
+| 4 | `discourse_list_group_posts` | `ListGroupPosts` | New | `Group#posts_page` |
+| 5 | `discourse_current_user_get` | `GetCurrentUser` | New | `User` |
+| 5 | `discourse_get_draft` | `GetDraft` | New | `Draft` |
+| 5 | `discourse_bookmark_list` | `ListBookmarks` | New | `BookmarkQuery` |
+| 5 | `discourse_notification_list` | `ListNotifications` | New | `Notification::Feed` |
+| 5 | `discourse_list_private_messages` | `ListPrivateMessages` | New | `PrivateMessageReadQuery` |
+| 5 | `discourse_read_private_message` | `ReadPrivateMessage` | New | `PrivateMessageReadQuery` |
+| 6 | `chat_channel_list` | `ListChatChannels` | New | `Chat::ListUserChannels` |
+| 6 | `discourse_get_chat_messages` | `GetChatMessages` | New | `Chat::ListChannelMessages` |
+| 6 | `discourse_calendar_event_list` | `ListEvents` | New | `DiscourseEvents::Events::Finder` |
+| 6 | `discourse_documentation_index_read` | `ReadDocumentationIndex` | New | `Documentation::Index` |
+| 6 | `discourse_documentation_index_list_unindexed_topics` | `ListUnindexedDocumentationTopics` | New | `UnindexedTopicsList` |
+| 7 | `discourse_reply_private_message` | `ReplyPrivateMessage` | New | `PrivateMessageActions` |
+| 8 | `discourse_create_topic` | `CreateTopic` | New | `NewPostManager` |
+| 8 | `discourse_create_post` | `CreatePost` | New | `NewPostManager` |
+| 8 | `discourse_update_post` | `EditPost` | Existing | `PostRevisor` |
+| 8 | `discourse_update_topic` | `UpdateTopic` | New | `PostRevisor` |
+| 8 | `discourse_post_set_deleted` | `SetPostDeleted` | New | `PostDestroyer` |
+| 8 | `discourse_set_topic_pin` | `SetTopicPin` | New | `TopicStatusUpdater` |
+| 8 | `discourse_set_topic_closed` | `CloseTopic` | Existing | `TopicStatusUpdater` |
+| 9 | `discourse_create_private_message` | `CreatePrivateMessage` | New | `PrivateMessageActions` |
+| 9 | `discourse_invite_to_private_message` | `InviteToPrivateMessage` | New | `PrivateMessageActions` |
+| 9 | `discourse_save_draft` | `SaveDraft` | New | `Draft` |
+| 9 | `discourse_delete_draft` | `DeleteDraft` | New | `Draft` |
+| 9 | `discourse_upload_file` | `UploadFile` | New | `UploadCreator` |
+| 9 | `discourse_update_user` | `UpdateUser` | New | `UserUpdater` |
+| 9 | `discourse_user_status_set` | `SetUserStatus` | New | `User#update_status!` |
+| 10 | `chat_message_create` | `CreateChatMessage` | New | `Chat::CreateMessage` |
+| 10 | `discourse_solved_solution_set` | `MarkAsSolved` | Existing | `SolvedTopic.set_solution` |
+| 10 | `discourse_reactions_post_reaction_set` | `TogglePostReaction` | New | `PostReaction::Toggle` |
+| 10 | `discourse_topic_voting_vote_set` | `SetTopicVote` | New | `Vote.set_for_topic` |
+| 10 | `discourse_documentation_index_patch` | `EditDocumentationIndex` | New | `IndexPatcher` |
+| 11 | `discourse_get_review_queue_count` | `GetReviewQueueCount` | New | `Reviewable` |
+| 11 | `discourse_list_reviewables` | `ListReviewables` | Existing | `Reviewable` |
+| 11 | `discourse_list_reviewable_topics` | `ListReviewableTopics` | New | `Reviewable` |
+| 11 | `discourse_get_reviewable` | `GetReviewable` | New | `Reviewable` |
+| 11 | `discourse_get_user_moderation_summary` | `GetUserModerationSummary` | New | `User` |
+| 11 | `discourse_get_post_revision` | `GetPostRevision` | New | `PostRevision` |
+| 11 | `discourse_perform_reviewable_action` | `PerformReviewableAction` | Existing | `Reviewable` |
+| 11 | `discourse_suspend_user` | `SuspendUser` | Existing | `UserModerationActions` |
+| 11 | `discourse_unsuspend_user` | `UnsuspendUser` | New | `UserModerationActions` |
+| 11 | `discourse_silence_user` | `SilenceUser` | Existing | `UserModerationActions` |
+| 11 | `discourse_unsilence_user` | `UnsilenceUser` | New | `UserModerationActions` |
+| 12 | `discourse_list_group_membership_requests` | `ListGroupMembershipRequests` | New | `GroupDirectoryQuery` |
+| 12 | `discourse_create_group` | `CreateGroup` | New | `Groups::Create` |
+| 12 | `discourse_update_group` | `UpdateGroup` | New | `GroupUpdater` |
+| 12 | `discourse_delete_group` | `DeleteGroup` | New | `GroupDestroyer` |
+| 12 | `discourse_manage_group_members` | `ManageGroupMembers` | New | `GroupMemberAdder`, `GroupMemberRemover` |
+| 12 | `discourse_invite_group_members` | `InviteGroupMembers` | New | `GroupMemberAdder` |
+| 12 | `discourse_manage_group_owners` | `ManageGroupOwners` | New | `GroupOwnerManager` |
+| 12 | `discourse_manage_group_membership` | `ManageGroupMembership` | New | `GroupSelfMembership`, `GroupMembershipRequester` |
+| 12 | `discourse_handle_group_membership_request` | `HandleGroupMembershipRequest` | New | `GroupMembershipRequestHandler` |
+| 12 | `discourse_list_tag_groups` | `ListTagGroups` | New | `TagGroup` |
+| 12 | `discourse_get_tag_group` | `GetTagGroup` | New | `TagGroup` |
+| 12 | `discourse_create_tag_group` | `CreateTagGroup` | New | `TagGroupCreator` |
+| 12 | `discourse_update_tag_group` | `UpdateTagGroup` | New | `TagGroupUpdater` |
+| 12 | `discourse_delete_tag_group` | `DeleteTagGroup` | New | `TagGroupDestroyer` |
+| 12 | `discourse_list_users` | `ListUserAccounts` | New | `AdminUserIndexQuery` |
+| 12 | `discourse_create_user` | `CreateUserAccount` | New | `UserCreator` |
+| 12 | `discourse_manage_user_activation` | `ManageUserActivation` | New | `UserActivation` |
+| 13 | `discourse_list_site_settings` | `ListSiteSettings` | New | `SiteSettingAdministration` |
+| 13 | `discourse_update_site_setting` | `UpdateSiteSetting` | New | `SiteSettingAdministration` |
+| 13 | `discourse_list_reports` | `ListReports` | New | `Reports::ListQuery` |
+| 13 | `discourse_get_report` | `GetReport` | New | `Reports::Read` |
+| 13 | `discourse_get_setup_guide` | `GetSetupGuide` | New | `SiteSetupGuide` |
+| 13 | `discourse_source_version` | `GetSourceVersion` | New | `RepositorySource` |
+| 13 | `discourse_read_source` | `ReadSource` | New | `RepositorySource` |
+| 13 | `discourse_search_source` | `SearchSource` | New | `RepositorySource` |
+| 13 | `discourse_list_authoring_guides` | `ListAuthoringGuides` | New | `AuthoringGuides` |
+| 13 | `discourse_read_authoring_guide` | `ReadAuthoringGuide` | New | `AuthoringGuides` |
+| 13 | `discourse_get_query` | `GetQuery` | New | `QueryOperations` |
+| 13 | `discourse_run_query` | `RunQuery` | New | `QueryOperations` |
+| 13 | `discourse_create_query` | `CreateSavedQuery` | New | `QueryOperations` |
+| 13 | `discourse_update_query` | `UpdateQuery` | New | `QueryOperations` |
+| 13 | `discourse_delete_query` | `DeleteQuery` | New | `QueryOperations` |
+| 14 | `discourse_list_themes` | `ListThemes` | New | `ThemeAdministration` |
+| 14 | `discourse_get_theme` | `GetTheme` | New | `ThemeAdministration` |
+| 14 | `discourse_create_theme` | `CreateTheme` | New | `ThemeAdministration` |
+| 14 | `discourse_update_theme` | `UpdateTheme` | New | `ThemeAdministration` |
+| 14 | `discourse_delete_theme` | `DeleteTheme` | New | `ThemeAdministration` |
+| 14 | `discourse_install_theme` | `InstallTheme` | New | `ThemeAdministration` |
+| 14 | `discourse_sync_remote_theme` | `SyncRemoteTheme` | New | `ThemeAdministration` |
+| 14 | `discourse_set_theme_code` | `SetThemeCode` | New | `ThemeAdministration` |
+| 14 | `discourse_upload_theme_asset` | `UploadThemeAsset` | New | `ThemeAdministration` |
+| 14 | `discourse_update_theme_setting` | `UpdateThemeSetting` | New | `ThemeAdministration` |
+| 14 | `discourse_update_theme_translations` | `UpdateThemeTranslations` | New | `ThemeAdministration` |
+| 14 | `discourse_list_webhooks` | `ListWebhooks` | New | `WebHookAdministration` |
+| 14 | `discourse_get_webhook` | `GetWebhook` | New | `WebHookAdministration` |
+| 14 | `discourse_list_webhook_events` | `ListWebhookDeliveries` | New | `WebHookAdministration` |
+| 14 | `discourse_create_webhook` | `CreateWebhook` | New | `WebHookAdministration` |
+| 14 | `discourse_update_webhook` | `UpdateWebhook` | New | `WebHookAdministration` |
+| 14 | `discourse_delete_webhook` | `DeleteWebhook` | New | `WebHookAdministration` |
+| 14 | `discourse_ping_webhook` | `PingWebhook` | New | `WebHookAdministration` |
+| 14 | `discourse_redeliver_webhook_event` | `RedeliverWebhookEvent` | New | `WebHookAdministration` |
 | Done | `discourse_get_category` | `GetCategory` | Existing | `CategorySettings` |
 | Done | `discourse_create_category` | `CreateCategory` | Existing | `CategoryCreator` |
 | Done | `discourse_update_category` | `EditCategory` | Existing | `CategoryUpdater` |
