@@ -120,7 +120,7 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | 10 | Chat, Solved, Reactions, Topic Voting and Documentation writes | Mark as solved, new tools | One PR for each plugin. |
 | 11 | `moderation.rb`, user moderation | List reviewables, Perform reviewable action, Suspend user, Silence user, new tools | Staff-only data rules. |
 | 12 | `groups.rb` writes and membership requests, `tag_groups.rb`, `list_users`, `create_user`, `manage_user_activation` | New tools | Depends on the group grants decision. |
-| 13 | `site_settings.rb`, `reports.rb`, `setup_guide.rb`, `source.rb`, `authoring_guides.rb`, Data Explorer | Change site setting, Read site setting, Search settings, new tools | Admin only. |
+| 13 | `site_settings.rb`, `reports.rb`, `setup_guide.rb`, `source.rb`, `authoring_guides.rb`, Data Explorer | Change site setting, Read site setting, Search settings, new tools | Admin only. Get source version: [#47890](https://github.com/discourse/discourse/pull/47890), which also adds the `McpTool` base class. |
 | 14 | `themes.rb`, `theme_management.rb`, `web_hooks.rb` | Install popular theme, new tools | Record the result of background and external work. |
 
 The catalog spec (PR 1) lists every registered MCP tool with its Agent tool, or with the reason it is not for Agents. It fails when someone adds an MCP tool without an entry.
@@ -329,7 +329,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | List reports | `discourse_list_reports`<br>`mcp:reports:read` | None | Staff, private conversation |
 | Get report | `discourse_get_report`<br>`mcp:reports:read`, plus `mcp:private-messages:read` for sensitive reports | None | Staff, private conversation |
 | Get setup guide | `discourse_get_setup_guide`<br>`mcp:site-settings:read` | None | Admin, private conversation |
-| Get source version | `discourse_source_version`<br>`mcp:repository:read` | None | Admin, private conversation |
+| Get source version | `discourse_source_version`<br>`mcp:repository:read` | [#47890](https://github.com/discourse/discourse/pull/47890) (in review). Shared through `SourceVersion.read!`. Admin only. | Done when #47890 merges |
 | Read source | `discourse_read_source`<br>`mcp:repository:read` | None | Admin, private conversation |
 | Search source | `discourse_search_source`<br>`mcp:repository:read` | None | Admin, private conversation |
 | List authoring guides | `discourse_list_authoring_guides`<br>`mcp:repository:read` | None | Admin, private conversation |
@@ -465,7 +465,7 @@ The Agent class and the operation each MCP tool uses in [#47652 at 836cc44](http
 | 13 | `discourse_list_reports` | `ListReports` | New | `Reports::ListQuery` |
 | 13 | `discourse_get_report` | `GetReport` | New | `Reports::Read` |
 | 13 | `discourse_get_setup_guide` | `GetSetupGuide` | New | `SiteSetupGuide` |
-| 13 | `discourse_source_version` | `GetSourceVersion` | New | `RepositorySource` |
+| 13 (#47890) | `discourse_source_version` | `GetSourceVersion` | New | `SourceVersion.read!` |
 | 13 | `discourse_read_source` | `ReadSource` | New | `RepositorySource` |
 | 13 | `discourse_search_source` | `SearchSource` | New | `RepositorySource` |
 | 13 | `discourse_list_authoring_guides` | `ListAuthoringGuides` | New | `AuthoringGuides` |
