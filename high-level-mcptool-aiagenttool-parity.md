@@ -32,7 +32,7 @@ The model gets the tool result. Everyone who can read the conversation can see t
 - A two-person conversation is what `FindCategory.conversation_member_ids` returns. Group PMs, flagged PMs, official warnings and non-DM Chat channels do not count.
 - Unknown audience: public data only.
 - Interactive replies: use the requester's Guardian. It must belong to `context.user`.
-- Triage and workflows: keep the configured runner (default system user). Treat the output as a shared conversation.
+- The resolver looks only at the conversation the reply goes to. A reply with no conversation, such as a Workflows AI agent node, counts as a shared conversation.
 - Delegated Agent: same requester and audience as the parent.
 - Each data type has its own Configure option, off by default. Reads and writes have separate options. These options take the place of MCP OAuth scopes.
 - Operations take `audience:` (`:private` or `:shared`). With `:shared`, they leave out PMs and staff-only rows before paging, so page sizes and next-page flags stay correct. MCP always passes `:private`.
@@ -69,7 +69,7 @@ TopicReadQuery.call(topic_id: 42, guardian:, audience:, limit: 2, start_post_num
 | --- | --- |
 | MCP | `DiscourseMcp::Server#call_tool` → `DiscourseMcp::Tools::GetTopic.call(arguments:, request_context:)`. Passes `request_context.guardian` and `audience: :private`. Checks the PM scope for a PM. |
 | Agent reply | `DiscourseAi::Agents::Bot#invoke_tool` → `Read#invoke`. The audience resolver gives the Guardian and the audience. |
-| Workflow | `WorkflowTool#invoke(arguments, actor:)` builds a `BotContext` with the actor. The audience is `:shared`. |
+| Workflow | The `ai_agent` node runs the full Agent with a `BotContext` for the node's runner. The `ai_tool` node calls `WorkflowTool#invoke(arguments, actor:)` for a built-in tool. Neither has a conversation, so the audience is `:shared`. |
 
 ### Approve a reply to a PM (PR 8)
 
@@ -107,7 +107,7 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 
 | PR | MCP tools | Agent tools | Changes to approve |
 | --- | --- | --- | --- |
-| 1 | None | Read, Read post, Search, List categories, List tags, Get category, Find category | Add the audience resolver. Read, Read post and Search leave out PMs and whispers in shared conversations, triage and workflows. Add the catalog spec. |
+| 1 | None | Read, Read post, Search, List categories, List tags, Get category, Find category | Add the audience resolver. Read, Read post and Search leave out PMs and whispers in shared conversations. Add the catalog spec. |
 | 2 | `topic_reads.rb`: `read_topic`, `read_topic_posts`, `read_post`, `get_post_replies`, `list_latest_posts`, `get_topic_view_stats`, `topic_list` | Read, Read post, new tools | Paging, selection modes and post ID lookup. Tag visibility comes from `TopicView#visible_tags`, which also fixes MCP PM tags. |
 | 3 | `category_list`, `tag_list`, `search_tag_groups` | List categories, List tags, new tool | Agent tag counts use `Tag.topic_count_column`. Staff counts only in a two-person conversation. |
 | 4 | `search.rb`: `search`, `search_posts`, `filter_topics` | Search, new tools | Depends on the Hot decision. |
@@ -132,7 +132,7 @@ Before coding
 - [ ] Note the base commit.
 - [ ] Write a behaviour table with tool, before, after and approved. Cover defaults, permissions, callers and saved options.
 - [ ] Get each change approved.
-- [ ] For each caller (Agent reply, triage, workflow, delegated Agent, MCP), note who asks, whose Guardian reads and who sees the result.
+- [ ] For each caller (Agent reply, Workflows AI agent node, delegated Agent, MCP), note who asks, whose Guardian reads and who sees the result.
 
 Implementation
 
@@ -158,14 +158,13 @@ Specs
 Before merge
 
 - [ ] Select the tool in Manage tools, call it from a PM and check the reply.
-- [ ] If the tool is a workflow built-in, run it through a workflow.
+- [ ] Run the tool through a Workflows AI agent node.
 - [ ] The PR description names its plan row and lists the approved changes.
 
 ## Open decisions
 
 | Decision | Proposal | Blocks |
 | --- | --- | --- |
-| Can a triage reply posted as a whisper use staff-only data? | No | PR 1 |
 | Do Agent tools follow the MCP exposure settings? | No. Manage tools controls Agents. | PR 2 |
 | What does Hot mean? | Agents use native Hot. MCP keeps daily Top until its clients can move. | PR 4 |
 | Does List users match `list_directory_items` or `list_users`? | `list_directory_items`. `list_users` is staff data. | PR 5 |
@@ -288,7 +287,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
 | Get review queue count | `discourse_get_review_queue_count`<br>`mcp:moderation:read` | List reviewables gives queue context. | Staff, two-person |
-| List reviewables | `discourse_list_reviewables`<br>`mcp:moderation:read` | Uses the context user's queue permissions. | Staff, two-person. Keep triage as it is. |
+| List reviewables | `discourse_list_reviewables`<br>`mcp:moderation:read` | Uses the context user's queue permissions. | Staff, two-person |
 | List reviewable topics | `discourse_list_reviewable_topics`<br>`mcp:moderation:read` | None | Staff, two-person |
 | Get reviewable | `discourse_get_reviewable`<br>`mcp:moderation:read` | List reviewables returns summaries. | Staff, two-person |
 | Get user moderation summary | `discourse_get_user_moderation_summary`<br>`mcp:moderation:read` | None | Staff, two-person |
