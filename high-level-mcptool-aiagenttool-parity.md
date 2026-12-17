@@ -137,7 +137,19 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 
 The catalog spec lists every registered MCP tool with its Agent tool, or with the reason it is not for Agents. It also lists every Agent tool as "MCP: identifier" or "Agent-only: reason". It fails when someone adds an MCP tool or an Agent tool without an entry. It lands in its own PR after the Data Explorer PR, because it lists every tool.
 
-Follow-up: the Data Explorer query generator's internal tools (`FindQueries`, `RunSql`, `SubmitQuery`) are selectable in Manage tools for any Agent. Hide them, as the one tool per action rule says.
+### Next PRs
+
+| PR | Scope | Status |
+| --- | --- | --- |
+| Data Explorer tools | Get, Run, Create, Update and Delete query. Folds `create_data_explorer_query` into `discourse_create_query`. | Branch `data-explorer-tools`, reviewed by the panel, not opened yet |
+| Catalog spec | Lists every MCP tool and every Agent tool with its decision. | Planned |
+| Agent provenance in the staff log | Shared write tools record that an Agent made the change, for example the Agent ID and the reviewable ID. Today an Agent write and an MCP write look the same, apart from the missing OAuth client ID. Decide the field once for every shared write tool. | Planned |
+
+### Kept in view
+
+- The approval card title is the tool name turned into words, such as "Discourse create query". The generic card in `ai-tool-approval.gjs` does this for every shared tool.
+- The PM approval card and the review queue show raw `tool_parameters`, for example only `id 1` for a delete. Only the chat approval uses the tool's own `approval_parameters`.
+- The Data Explorer query generator's internal tools (`FindQueries`, `RunSql`, `SubmitQuery`) can be selected in Manage tools for any Agent. Hide them, as the one tool per action rule says. `RunSql` checks that the requester is an admin, so this is not a privilege escalation. The risk is prompt injection: content the agent reads could make it run a query and post the result in a shared conversation.
 
 ## Checklist for each PR
 
