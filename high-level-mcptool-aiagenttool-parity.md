@@ -108,7 +108,7 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | PR | MCP tools | Agent tools | Changes to approve |
 | --- | --- | --- | --- |
 | 0 | None | Read, Read post, Search | [#47884](https://github.com/discourse/discourse/pull/47884), a follow-up to #47761. Adds `ConversationAudience`. Read, Read post and Search leave out PMs and whispers in shared conversations. History drops them when a private conversation gains a reader. |
-| 1 | `topic_reads.rb`: `read_topic`, `read_topic_posts`, `read_post`, `get_post_replies`, `list_latest_posts`, `get_topic_view_stats`, `topic_list` | Read, Read post, new tools | Paging, selection modes and post ID lookup. Tag visibility comes from `TopicView#visible_tags`, which also fixes MCP PM tags. Add the catalog spec. Get topic view stats: [#47920](https://github.com/discourse/discourse/pull/47920). |
+| 1 | `topic_reads.rb`: `read_topic`, `read_topic_posts`, `read_post`, `get_post_replies`, `list_latest_posts`, `get_topic_view_stats`, `topic_list` | Read, Read post, new tools | Paging, selection modes and post ID lookup. Tag visibility comes from `TopicView#visible_tags`, which also fixes MCP PM tags. Add the catalog spec. Get topic view stats: [#47920](https://github.com/discourse/discourse/pull/47920). List latest posts: [#47974](https://github.com/discourse/discourse/pull/47974). |
 | 2 | `category_list`, `tag_list`, `search_tag_groups` | List categories, List tags, new tool | Agent tag counts use `Tag.topic_count_column`. Staff counts only in a private conversation. |
 | 3 | `search.rb`: `search`, `search_posts`, `filter_topics` | Search, new tools | Depends on the Hot decision. |
 | 4 | `users.rb` profile reads, `groups.rb` reads except membership requests | List users, new tools | Depends on the List users decision. |
@@ -187,7 +187,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Read selected topic posts | `discourse_read_topic_posts`<br>`mcp:content:read` | Read accepts post numbers only. | Read. Add the MCP selection modes. |
 | Read post | `discourse_read_post`<br>`mcp:content:read` | Read post with topic ID and post number. `read_private`. | Read post. Add post ID lookup. Private option. |
 | Get post replies | `discourse_get_post_replies`<br>`mcp:content:read` | None | Private option |
-| List latest posts | `discourse_list_latest_posts`<br>`mcp:content:read` | None | Private option |
+| List latest posts | `discourse_list_latest_posts`<br>`mcp:content:read` | [#47974](https://github.com/discourse/discourse/pull/47974) (in review). Shared through `ListLatestPosts.list!`. Private option, like Read. The Agent gets excerpts, not full text, because a page can exceed the model's context. | Done when #47974 merges |
 | Get topic view stats | `discourse_get_topic_view_stats`<br>`mcp:content:read` | [#47920](https://github.com/discourse/discourse/pull/47920). Shared through `GetTopicViewStats.read!`. Private option, like Read. MCP keeps its PM scope check. | Done |
 | List topics | `discourse_topic_list`<br>`mcp:content:read` | None | Private option |
 
@@ -383,7 +383,7 @@ The Agent class and the operation each MCP tool uses in [#47652 at 836cc44](http
 | 1 | `discourse_read_topic_posts` | `Read` | Existing | `TopicPostSelectionQuery` |
 | 1 | `discourse_read_post` | `ReadPost` | Existing | `PostReadQuery` |
 | 1 | `discourse_get_post_replies` | `GetPostReplies` | New | `PostRepliesQuery` |
-| 1 | `discourse_list_latest_posts` | `ListLatestPosts` | New | `LatestPostsQuery` |
+| 1 (#47974) | `discourse_list_latest_posts` | `ListLatestPosts` | New | `ListLatestPosts.list!` |
 | 1 (#47920) | `discourse_get_topic_view_stats` | `GetTopicViewStats` | New | `GetTopicViewStats.read!` |
 | 1 | `discourse_topic_list` | `ListTopics` | New | `TopicListingQuery` |
 | 2 | `discourse_category_list` | `ListCategories` | Existing | `Category.secured` |
