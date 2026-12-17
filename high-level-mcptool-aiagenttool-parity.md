@@ -38,6 +38,18 @@ The model gets the tool result. Everyone who can read the conversation can see t
 - Operations take `audience:` (`:private` or `:shared`). With `:shared`, they leave out PMs and staff-only rows before paging, so page sizes and next-page flags stay correct. MCP always passes `:private`.
 - Record every private read for history replay, as #47761 does for tags, categories and PMs, and as #47884 does with its `private_audience` flag.
 
+## One tool per action
+
+- One Agent tool for each Discourse action. If MCP has a tool for the action, the Agent tool is that tool: an `McpTool` subclass with the MCP name and schema, calling the same Ruby operation.
+- This applies to every Agent. System Agents such as the Admin Assistant get no private copies.
+- An existing Agent tool that does the same action becomes the MCP tool. Its old name stays as `LEGACY_NAME`.
+- An Agent-only tool is allowed only when MCP cannot sensibly have it:
+  - It needs an LLM inside Discourse, such as `generate_data_explorer_query`, image generation or Researcher.
+  - It is Agent machinery, such as Spawn agent, Tool discovery or Load admin tools.
+  - It reads data outside Discourse, such as web search or GitHub.
+- A new Discourse action for Agents goes into MCP first, then is shared. No Agent-only write paths.
+- Tools that only a sub-agent uses, such as `run_sql` and `submit_query` in the Data Explorer query generator, stay out of Manage tools.
+
 ## Writes
 
 - For each write, decide whose permission allows it, whose name is on the result and who confirms it.
@@ -123,7 +135,7 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | 13 | `site_settings.rb`, `reports.rb`, `setup_guide.rb`, `source.rb`, `authoring_guides.rb`, Data Explorer | Change site setting, Read site setting, Search settings, new tools | Admin only. Get source version: [#47890](https://github.com/discourse/discourse/pull/47890), which also adds the `McpTool` base class. Authoring guides: [#47891](https://github.com/discourse/discourse/pull/47891). Read and Search source: [#47904](https://github.com/discourse/discourse/pull/47904). Get setup guide: [#47919](https://github.com/discourse/discourse/pull/47919). |
 | 14 | `themes.rb`, `theme_management.rb`, `web_hooks.rb` | Install popular theme, new tools | Record the result of background and external work. |
 
-The catalog spec (PR 1) lists every registered MCP tool with its Agent tool, or with the reason it is not for Agents. It fails when someone adds an MCP tool without an entry.
+The catalog spec lists every registered MCP tool with its Agent tool, or with the reason it is not for Agents. It also lists every Agent tool as "MCP: identifier" or "Agent-only: reason". It fails when someone adds an MCP tool or an Agent tool without an entry. It lands with the Data Explorer PR.
 
 ## Checklist for each PR
 
@@ -147,6 +159,15 @@ Implementation
 - [ ] The old Agent code is deleted.
 - [ ] The PR lists every MCP and Agent difference other than format, size limit and audience.
 - [ ] Core MCP works with Discourse AI disabled.
+
+Folding an existing Agent tool
+
+Folding changes a contract that system Agents can depend on. Fold one family per PR, after the new tools in that family.
+
+- [ ] List every consumer of the old tool: system Agent tool lists and `required_tools`, prompts and `custom_system_message` text, other tools' descriptions, Workflows built-ins, saved Agent selections, pending approvals, old calls in conversation history, specs and evals.
+- [ ] Write a before/after row for each difference: name, parameters, approval, result shape and actor.
+- [ ] If the parameters change, update every prompt that names the tool in the same PR, and say what happens to pending approvals.
+- [ ] Run the system Agent's end-to-end spec through the new tool.
 
 Specs
 
