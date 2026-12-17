@@ -135,7 +135,9 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | 13 | `site_settings.rb`, `reports.rb`, `setup_guide.rb`, `source.rb`, `authoring_guides.rb`, Data Explorer | Change site setting, Read site setting, Search settings, new tools | Admin only. Get source version: [#47890](https://github.com/discourse/discourse/pull/47890), which also adds the `McpTool` base class. Authoring guides: [#47891](https://github.com/discourse/discourse/pull/47891). Read and Search source: [#47904](https://github.com/discourse/discourse/pull/47904). Get setup guide: [#47919](https://github.com/discourse/discourse/pull/47919). |
 | 14 | `themes.rb`, `theme_management.rb`, `web_hooks.rb` | Install popular theme, new tools | Record the result of background and external work. |
 
-The catalog spec lists every registered MCP tool with its Agent tool, or with the reason it is not for Agents. It also lists every Agent tool as "MCP: identifier" or "Agent-only: reason". It fails when someone adds an MCP tool or an Agent tool without an entry. It lands with the Data Explorer PR.
+The catalog spec lists every registered MCP tool with its Agent tool, or with the reason it is not for Agents. It also lists every Agent tool as "MCP: identifier" or "Agent-only: reason". It fails when someone adds an MCP tool or an Agent tool without an entry. It lands in its own PR after the Data Explorer PR, because it lists every tool.
+
+Follow-up: the Data Explorer query generator's internal tools (`FindQueries`, `RunSql`, `SubmitQuery`) are selectable in Manage tools for any Agent. Hide them, as the one tool per action rule says.
 
 ## Checklist for each PR
 
