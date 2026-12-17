@@ -141,7 +141,7 @@ The catalog spec lists every registered MCP tool with its Agent tool, or with th
 
 | PR | Scope | Status |
 | --- | --- | --- |
-| Data Explorer tools | Get, Run, Create, Update and Delete query. Folds `create_data_explorer_query` into `discourse_create_query`. | Branch `data-explorer-tools`, reviewed by the panel, not opened yet |
+| Data Explorer tools | Get, Run, Create, Update and Delete query. Folds `create_data_explorer_query` into `discourse_create_query`. | [#47986](https://github.com/discourse/discourse/pull/47986), in review |
 | Catalog spec | Lists every MCP tool and every Agent tool with its decision. | Planned |
 | Agent provenance in the staff log | Shared write tools record that an Agent made the change, for example the Agent ID and the reviewable ID. Today an Agent write and an MCP write look the same, apart from the missing OAuth client ID. Decide the field once for every shared write tool. | Planned |
 
