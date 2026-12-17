@@ -149,6 +149,7 @@ The catalog spec lists every registered MCP tool with its Agent tool, or with th
 
 - The approval card title is the tool name turned into words, such as "Discourse create query". The generic card in `ai-tool-approval.gjs` does this for every shared tool.
 - The PM approval card and the review queue show raw `tool_parameters`, for example only `id 1` for a delete. Only the chat approval uses the tool's own `approval_parameters`.
+- The chat approval card cuts each parameter at 5,000 characters (`Chat::Schemas::Confirmation::VALUE_MAX_LENGTH`) and keeps Approve enabled. The cut shows as "...". Raised by Patch on #47986.
 - The Data Explorer query generator's internal tools (`FindQueries`, `RunSql`, `SubmitQuery`) can be selected in Manage tools for any Agent. Hide them, as the one tool per action rule says. `RunSql` checks that the requester is an admin, so this is not a privilege escalation. The risk is prompt injection: content the agent reads could make it run a query and post the result in a shared conversation.
 - The Documentation plugin registers the MCP scope `discourse-doc-categories:read_index` without a label. `scope_presenter_spec` and one ListNotifications example fail on `main` when core specs run with all plugins loaded. CI runs core specs without plugins, so CI stays green.
 
