@@ -141,7 +141,7 @@ The catalog spec lists every registered MCP tool with its Agent tool, or with th
 
 | PR | Scope | Status |
 | --- | --- | --- |
-| Data Explorer tools | Get, Run, Create, Update and Delete query. Folds `create_data_explorer_query` into `discourse_create_query`. | [#47986](https://github.com/discourse/discourse/pull/47986), in review |
+| Data Explorer tools | Get, Run, Create, Update and Delete query. Folds `create_data_explorer_query` into `discourse_create_query`. | [#47986](https://github.com/discourse/discourse/pull/47986), done |
 | Catalog spec | Lists every MCP tool and every Agent tool with its decision. | Planned |
 | Agent provenance in the staff log | Shared write tools record that an Agent made the change, for example the Agent ID and the reviewable ID. Today an Agent write and an MCP write look the same, apart from the missing OAuth client ID. Decide the field once for every shared write tool. | Planned |
 
@@ -371,11 +371,11 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Search source | `discourse_search_source`<br>`mcp:repository:read` | [#47904](https://github.com/discourse/discourse/pull/47904). Shared through `SearchSource.search!`. Admin only. | Done |
 | List authoring guides | `discourse_list_authoring_guides`<br>`mcp:repository:read` | [#47891](https://github.com/discourse/discourse/pull/47891). Shared through `ListAuthoringGuides.list!`. Admin only. | Done |
 | Read authoring guide | `discourse_read_authoring_guide`<br>`mcp:repository:read` | [#47891](https://github.com/discourse/discourse/pull/47891). Shared through `ReadAuthoringGuide.read!`. Admin only. | Done |
-| Get query | `discourse_get_query`<br>`mcp:data-explorer:read` | None | Admin, private conversation |
-| Run query | `discourse_run_query`<br>`mcp:data-explorer:read` | None | Private conversation. The requester can run this query. |
-| Create query | `discourse_create_query`<br>`mcp:data-explorer:write` | None | The requester acts after confirmation. |
-| Update query | `discourse_update_query`<br>`mcp:data-explorer:write` | None | The requester acts after confirmation. |
-| Delete query | `discourse_delete_query`<br>`mcp:data-explorer:write` | None | The requester acts after confirmation. |
+| Get query | `discourse_get_query`<br>`mcp:data-explorer:read` | [#47986](https://github.com/discourse/discourse/pull/47986). Shared through `GetQuery.read!`. Admin only. | Done |
+| Run query | `discourse_run_query`<br>`mcp:data-explorer:read` | [#47986](https://github.com/discourse/discourse/pull/47986). Shared through `RunQuery.run!`. Members of the query's groups. The Agent gets at most 100 rows. | Done |
+| Create query | `discourse_create_query`<br>`mcp:data-explorer:write` | [#47986](https://github.com/discourse/discourse/pull/47986). Shared through `CreateQuery.create!`. Mandatory approval. Replaces `create_data_explorer_query`. | Done |
+| Update query | `discourse_update_query`<br>`mcp:data-explorer:write` | [#47986](https://github.com/discourse/discourse/pull/47986). Shared through `UpdateQuery.update!`. Mandatory approval. | Done |
+| Delete query | `discourse_delete_query`<br>`mcp:data-explorer:write` | [#47986](https://github.com/discourse/discourse/pull/47986). Shared through `DeleteQuery.delete!`. Mandatory approval. | Done |
 
 #### PR 14: Themes and webhooks
 
@@ -507,11 +507,11 @@ The Agent class and the operation each MCP tool uses in [#47652 at 836cc44](http
 | 13 (#47904) | `discourse_search_source` | `SearchSource` | New | `SearchSource.search!` |
 | 13 (#47891) | `discourse_list_authoring_guides` | `ListAuthoringGuides` | New | `ListAuthoringGuides.list!` |
 | 13 (#47891) | `discourse_read_authoring_guide` | `ReadAuthoringGuide` | New | `ReadAuthoringGuide.read!` |
-| 13 | `discourse_get_query` | `GetQuery` | New | `QueryOperations` |
-| 13 | `discourse_run_query` | `RunQuery` | New | `QueryOperations` |
-| 13 | `discourse_create_query` | `CreateSavedQuery` | New | `QueryOperations` |
-| 13 | `discourse_update_query` | `UpdateQuery` | New | `QueryOperations` |
-| 13 | `discourse_delete_query` | `DeleteQuery` | New | `QueryOperations` |
+| 13 (#47986) | `discourse_get_query` | `GetQuery` | New | `GetQuery.read!` |
+| 13 (#47986) | `discourse_run_query` | `RunQuery` | New | `RunQuery.run!` |
+| 13 (#47986) | `discourse_create_query` | `CreateQuery` | Existing (`create_data_explorer_query`) | `CreateQuery.create!` |
+| 13 (#47986) | `discourse_update_query` | `UpdateQuery` | New | `UpdateQuery.update!` |
+| 13 (#47986) | `discourse_delete_query` | `DeleteQuery` | New | `DeleteQuery.delete!` |
 | 14 | `discourse_list_themes` | `ListThemes` | New | `ThemeAdministration` |
 | 14 | `discourse_get_theme` | `GetTheme` | New | `ThemeAdministration` |
 | 14 | `discourse_create_theme` | `CreateTheme` | New | `ThemeAdministration` |
