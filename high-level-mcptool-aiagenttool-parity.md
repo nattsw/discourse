@@ -147,7 +147,7 @@ The catalog spec lists every registered MCP tool with its Agent tool, or with th
 | Tag group reads | Search tag groups (private option), List tag groups and Get tag group (staff only). | [#48085](https://github.com/discourse/discourse/pull/48085), done |
 | List topics | Private option. | [#48086](https://github.com/discourse/discourse/pull/48086), done |
 | Profile reads | Get user, Get user summary, List user posts. Private option. | [#48087](https://github.com/discourse/discourse/pull/48087), done |
-| Group reads | List groups, Get group, List group members, List group posts. Private option. | [#48088](https://github.com/discourse/discourse/pull/48088), in review |
+| Group reads | List groups, Get group, List group members, List group posts. Private option. | [#48088](https://github.com/discourse/discourse/pull/48088), done |
 | Review queue reads | Get review queue count, Get reviewable, Get post revision, Get user moderation summary. Review queue users only; the Agent leaves out items about PMs. | [#48089](https://github.com/discourse/discourse/pull/48089), done |
 | Catalog spec | Lists every MCP tool and every Agent tool with its decision. | Planned |
 | Agent provenance in the staff log | Shared write tools record that an Agent made the change, for example the Agent ID and the reviewable ID. Today an Agent write and an MCP write look the same, apart from the missing OAuth client ID. Decide the field once for every shared write tool. | Planned |
@@ -260,10 +260,10 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | List user actions | `discourse_list_user_actions`<br>`mcp:content:read` | None | Private option |
 | List user posts | `discourse_list_user_posts`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087). Shared through `ListUserPosts.list!`. Private option. | Done |
 | List directory items | `discourse_list_directory_items`<br>`mcp:content:read` | List users looks up users, without directory ranking. | Private option |
-| List groups | `discourse_list_groups`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088) (in review). Shared through `ListGroups.list!`. Private option. | Done when #48088 merges |
-| Get group | `discourse_get_group`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088) (in review). Shared through `GetGroup.read!`. Private option. | Done when #48088 merges |
-| List group members | `discourse_list_group_members`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088) (in review). Shared through `ListGroupMembers.list!`. Private option. | Done when #48088 merges |
-| List group posts | `discourse_list_group_posts`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088) (in review). Shared through `ListGroupPosts.list!`. Private option. | Done when #48088 merges |
+| List groups | `discourse_list_groups`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088). Shared through `ListGroups.list!`. Private option. | Done |
+| Get group | `discourse_get_group`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088). Shared through `GetGroup.read!`. Private option. | Done |
+| List group members | `discourse_list_group_members`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088). Shared through `ListGroupMembers.list!`. Private option. | Done |
+| List group posts | `discourse_list_group_posts`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088). Shared through `ListGroupPosts.list!`. Private option. | Done |
 
 #### PR 5: Personal reads
 
