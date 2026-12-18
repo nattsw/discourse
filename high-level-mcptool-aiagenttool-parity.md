@@ -120,7 +120,7 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | PR | MCP tools | Agent tools | Changes to approve |
 | --- | --- | --- | --- |
 | 0 | None | Read, Read post, Search | [#47884](https://github.com/discourse/discourse/pull/47884), a follow-up to #47761. Adds `ConversationAudience`. Read, Read post and Search leave out PMs and whispers in shared conversations. History drops them when a private conversation gains a reader. |
-| 1 | `topic_reads.rb`: `read_topic`, `read_topic_posts`, `read_post`, `get_post_replies`, `list_latest_posts`, `get_topic_view_stats`, `topic_list` | Read, Read post, new tools | Paging, selection modes and post ID lookup. Tag visibility comes from `TopicView#visible_tags`, which also fixes MCP PM tags. Add the catalog spec. Get topic view stats: [#47920](https://github.com/discourse/discourse/pull/47920). List latest posts: [#47974](https://github.com/discourse/discourse/pull/47974). Get post replies: [#47980](https://github.com/discourse/discourse/pull/47980). |
+| 1 | `topic_reads.rb`: `read_topic`, `read_topic_posts`, `read_post`, `get_post_replies`, `list_latest_posts`, `get_topic_view_stats`, `topic_list` | Read, Read post, new tools | Paging, selection modes and post ID lookup. Tag visibility comes from `TopicView#visible_tags`, which also fixes MCP PM tags. Get topic view stats: [#47920](https://github.com/discourse/discourse/pull/47920). List latest posts: [#47974](https://github.com/discourse/discourse/pull/47974). Get post replies: [#47980](https://github.com/discourse/discourse/pull/47980). |
 | 2 | `category_list`, `tag_list`, `search_tag_groups` | List categories, List tags, new tool | Agent tag counts use `Tag.topic_count_column`. Staff counts only in a private conversation. |
 | 3 | `search.rb`: `search`, `search_posts`, `filter_topics` | Search, new tools | Depends on the Hot decision. |
 | 4 | `users.rb` profile reads, `groups.rb` reads except membership requests | List users, new tools | Depends on the List users decision. |
@@ -135,8 +135,6 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | 13 | `site_settings.rb`, `reports.rb`, `setup_guide.rb`, `source.rb`, `authoring_guides.rb`, Data Explorer | Change site setting, Read site setting, Search settings, new tools | Admin only. Get source version: [#47890](https://github.com/discourse/discourse/pull/47890), which also adds the `McpTool` base class. Authoring guides: [#47891](https://github.com/discourse/discourse/pull/47891). Read and Search source: [#47904](https://github.com/discourse/discourse/pull/47904). Get setup guide: [#47919](https://github.com/discourse/discourse/pull/47919). |
 | 14 | `themes.rb`, `theme_management.rb`, `web_hooks.rb` | Install popular theme, new tools | Record the result of background and external work. |
 
-The catalog spec lists every registered MCP tool with its Agent tool, or with the reason it is not for Agents. It also lists every Agent tool as "MCP: identifier" or "Agent-only: reason". It fails when someone adds an MCP tool or an Agent tool without an entry. It lands in its own PR after the Data Explorer PR, because it lists every tool.
-
 ### Next PRs
 
 | PR | Scope | Status |
@@ -149,7 +147,6 @@ The catalog spec lists every registered MCP tool with its Agent tool, or with th
 | Profile reads | Get user, Get user summary, List user posts. Private option. | [#48087](https://github.com/discourse/discourse/pull/48087), done |
 | Group reads | List groups, Get group, List group members, List group posts. Private option. | [#48088](https://github.com/discourse/discourse/pull/48088), done |
 | Review queue reads | Get review queue count, Get reviewable, Get post revision, Get user moderation summary. Review queue users only; the Agent leaves out items about PMs. | [#48089](https://github.com/discourse/discourse/pull/48089), done |
-| Catalog spec | Lists every MCP tool and every Agent tool with its decision. | Planned |
 | Agent provenance in the staff log | Shared write tools record that an Agent made the change, for example the Agent ID and the reviewable ID. Today an Agent write and an MCP write look the same, apart from the missing OAuth client ID. Decide the field once for every shared write tool. | Planned |
 
 ### Kept in view
@@ -196,7 +193,6 @@ Specs
 
 - [ ] A parity spec runs the same fixture through MCP dispatch and Agent `invoke`, then compares IDs, order and the next-page flag.
 - [ ] An audience spec shows that the strictest data type the tool returns is left out of a shared conversation.
-- [ ] The catalog spec has the new tools.
 - [ ] Each changed expectation in an existing spec matches an approved row.
 
 Before merge
