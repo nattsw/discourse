@@ -148,15 +148,19 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | Group reads | List groups, Get group, List group members, List group posts. Private option. | [#48088](https://github.com/discourse/discourse/pull/48088), done |
 | Review queue reads | Get review queue count, Get reviewable, Get post revision, Get user moderation summary. Review queue users only; the Agent leaves out items about PMs. | [#48089](https://github.com/discourse/discourse/pull/48089), done |
 | List reports | Staff only. | [#48103](https://github.com/discourse/discourse/pull/48103), done |
-| Get current user | Needs a signed-in human requester who is not an Agent's user (Discord runs as the Agent's user). Hides the name when names are off. | [#48104](https://github.com/discourse/discourse/pull/48104), in review |
+| Get current user | Needs a signed-in human requester who is not an Agent's user (Discord runs as the Agent's user). Hides the name when names are off. | [#48104](https://github.com/discourse/discourse/pull/48104), done |
 | List reviewable topics | Review queue users; the Agent leaves out PMs. | [#48105](https://github.com/discourse/discourse/pull/48105), done |
-| List group membership requests | People who can manage the group, only in a private conversation (`McpAppSetup.private_conversation?`). Raised by Patch. | [#48107](https://github.com/discourse/discourse/pull/48107), in review |
+| List group membership requests | People who can manage the group, only in a private conversation (`McpAppSetup.private_conversation?`). Raised by Patch. | [#48107](https://github.com/discourse/discourse/pull/48107), done |
+| List bookmarks, List notifications | The requester's own, only in a private conversation. The Agent gets what MCP gives without the PM and Chat scopes: no PMs, no chat thread message text. | [#48116](https://github.com/discourse/discourse/pull/48116), in review |
 | Audience rule for role-checked tools | Apply the private-conversation check from #48107 to every role-checked Agent tool: webhooks, themes, tag groups, review queue, reports, reviewable topics, source, setup guide, authoring guides, Data Explorer. Check in `available_for_context?` and at the start of `invoke`. | Planned |
 | Requester Guardian | tgx nit on #48107: `context.user.guardian` in place of `Guardian.new(context.user)`. `invoke` can run with no user when `context.runtime_tools` is not set, and `nil.guardian` raises where `Guardian.new(nil)` refuses. Do it after the audience rule, which makes the user certain in `invoke`. | Planned |
-| User activity reads | List user actions (the Agent leaves out PM activity), List directory items. Private option. | [#48108](https://github.com/discourse/discourse/pull/48108), in review |
+| User activity reads | List user actions (the Agent leaves out PM activity), List directory items. Private option. | [#48108](https://github.com/discourse/discourse/pull/48108), done |
 | Agent provenance in the staff log | Shared write tools record that an Agent made the change, for example the Agent ID and the reviewable ID. Today an Agent write and an MCP write look the same, apart from the missing OAuth client ID. Decide the field once for every shared write tool. | Planned |
 
 ### Kept in view
+
+- MCP List notifications leaves out PMs with `left_joins(:topic)`. The join applies Topic's default scope, so a notification on a trashed PM looks topic-less and passes. The reviewable path already uses `Topic.unscoped`. Raised by the panel on #48116.
+- Get report input schema uses `not` and `propertyNames`. No Agent tool sends these to an LLM yet; check provider support (Gemini `parameters`) before the Agent tool.
 
 - The approval card title is the tool name turned into words, such as "Discourse create query". The generic card in `ai-tool-approval.gjs` does this for every shared tool.
 - The PM approval card and the review queue show raw `tool_parameters`, for example only `id 1` for a delete. Only the chat approval uses the tool's own `approval_parameters`.
