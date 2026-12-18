@@ -147,6 +147,11 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | Profile reads | Get user, Get user summary, List user posts. Private option. | [#48087](https://github.com/discourse/discourse/pull/48087), done |
 | Group reads | List groups, Get group, List group members, List group posts. Private option. | [#48088](https://github.com/discourse/discourse/pull/48088), done |
 | Review queue reads | Get review queue count, Get reviewable, Get post revision, Get user moderation summary. Review queue users only; the Agent leaves out items about PMs. | [#48089](https://github.com/discourse/discourse/pull/48089), done |
+| List reports | Staff only. | [#48103](https://github.com/discourse/discourse/pull/48103), in review |
+| Get current user | Needs a signed-in requester. Hides the name when names are off. | [#48104](https://github.com/discourse/discourse/pull/48104), in review |
+| List reviewable topics | Review queue users; the Agent leaves out PMs. | [#48105](https://github.com/discourse/discourse/pull/48105), in review |
+| List group membership requests | People who can manage the group. | [#48107](https://github.com/discourse/discourse/pull/48107), in review |
+| User activity reads | List user actions (the Agent leaves out PM activity), List directory items. Private option. | [#48108](https://github.com/discourse/discourse/pull/48108), in review |
 | Agent provenance in the staff log | Shared write tools record that an Agent made the change, for example the Agent ID and the reviewable ID. Today an Agent write and an MCP write look the same, apart from the missing OAuth client ID. Decide the field once for every shared write tool. | Planned |
 
 ### Kept in view
@@ -253,9 +258,9 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | --- | --- | --- | --- |
 | Get user | `discourse_get_user`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087). Shared through `GetUser.read!`. Private option. | Done |
 | Get user summary | `discourse_get_user_summary`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087). Shared through `GetUserSummary.read!`. Private option. | Done |
-| List user actions | `discourse_list_user_actions`<br>`mcp:content:read` | None | Private option |
+| List user actions | `discourse_list_user_actions`<br>`mcp:content:read` | [#48108](https://github.com/discourse/discourse/pull/48108). Shared through `ListUserActions.list!`. Private option; the Agent leaves out PM activity. | In review |
 | List user posts | `discourse_list_user_posts`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087). Shared through `ListUserPosts.list!`. Private option. | Done |
-| List directory items | `discourse_list_directory_items`<br>`mcp:content:read` | List users looks up users, without directory ranking. | Private option |
+| List directory items | `discourse_list_directory_items`<br>`mcp:content:read` | [#48108](https://github.com/discourse/discourse/pull/48108). Shared through `ListDirectoryItems.list!`. Private option. | In review |
 | List groups | `discourse_list_groups`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088). Shared through `ListGroups.list!`. Private option. | Done |
 | Get group | `discourse_get_group`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088). Shared through `GetGroup.read!`. Private option. | Done |
 | List group members | `discourse_list_group_members`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088). Shared through `ListGroupMembers.list!`. Private option. | Done |
@@ -265,7 +270,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Get current user | `discourse_current_user_get`<br>`mcp:profile:read` | None | Private conversation |
+| Get current user | `discourse_current_user_get`<br>`mcp:profile:read` | [#48104](https://github.com/discourse/discourse/pull/48104). Shared through `CurrentUser.read!`. Needs a signed-in requester. | In review |
 | Get draft | `discourse_get_draft`<br>`mcp:drafts:read` | Draft reference has a different purpose. | Private conversation. The requester's own drafts. |
 | List bookmarks | `discourse_bookmark_list`<br>`mcp:content:read` | None | Private conversation |
 | List notifications | `discourse_notification_list`<br>`mcp:content:read` | None | Private conversation |
@@ -328,7 +333,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | --- | --- | --- | --- |
 | Get review queue count | `discourse_get_review_queue_count`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetReviewQueueCount.count!`. Review queue users; PM items left out. | Done |
 | List reviewables | `discourse_list_reviewables`<br>`mcp:moderation:read` | Uses the context user's queue permissions. | Staff, private conversation |
-| List reviewable topics | `discourse_list_reviewable_topics`<br>`mcp:moderation:read` | None | Staff, private conversation |
+| List reviewable topics | `discourse_list_reviewable_topics`<br>`mcp:moderation:read` | [#48105](https://github.com/discourse/discourse/pull/48105). Shared through `ListReviewableTopics.list!`. Review queue users; the Agent leaves out PMs. | In review |
 | Get reviewable | `discourse_get_reviewable`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetReviewable.read!`. Review queue users; PM items left out. | Done |
 | Get user moderation summary | `discourse_get_user_moderation_summary`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetUserModerationSummary.read!`. Staff only. | Done |
 | Get post revision | `discourse_get_post_revision`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetPostRevision.read!`. Review queue users; PM posts left out. | Done |
@@ -342,7 +347,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| List group membership requests | `discourse_list_group_membership_requests`<br>`mcp:groups:read` | None | Private conversation. The requester owns the group or is staff. |
+| List group membership requests | `discourse_list_group_membership_requests`<br>`mcp:groups:read` | [#48107](https://github.com/discourse/discourse/pull/48107). Shared through `ListGroupMembershipRequests.list!`. People who can manage the group. | In review |
 | Create group | `discourse_create_group`<br>`mcp:groups:write` | None | The requester acts after confirmation. |
 | Update group | `discourse_update_group`<br>`mcp:groups:write` | None | The requester acts. Confirm privilege and admission changes. |
 | Delete group | `discourse_delete_group`<br>`mcp:groups:write` | None | The requester acts after confirmation. |
@@ -366,7 +371,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | --- | --- | --- | --- |
 | List site settings | `discourse_list_site_settings`<br>`mcp:site-settings:read` | Search settings and Read site setting cover parts of it. | Admin, private conversation |
 | Update site setting | `discourse_update_site_setting`<br>`mcp:site-settings:write` | Change site setting supports reviewed changes. | Admin, after approval. Keep plugin vetoes. |
-| List reports | `discourse_list_reports`<br>`mcp:reports:read` | None | Staff, private conversation |
+| List reports | `discourse_list_reports`<br>`mcp:reports:read` | [#48103](https://github.com/discourse/discourse/pull/48103). Shared through `ListReports.list!`. Staff only. | In review |
 | Get report | `discourse_get_report`<br>`mcp:reports:read`, plus `mcp:private-messages:read` for sensitive reports | None | Staff, private conversation |
 | Get setup guide | `discourse_get_setup_guide`<br>`mcp:site-settings:read` | [#47919](https://github.com/discourse/discourse/pull/47919). Shared through `GetSetupGuide.read!`. Admin only. The Agent gets every snapshot part and its own tool list. Only MCP records the onboarding step. | Done |
 | Get source version | `discourse_source_version`<br>`mcp:repository:read` | [#47890](https://github.com/discourse/discourse/pull/47890). Shared through `SourceVersion.read!`. Admin only. | Done |
