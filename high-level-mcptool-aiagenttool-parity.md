@@ -142,13 +142,13 @@ The catalog spec lists every registered MCP tool with its Agent tool, or with th
 | PR | Scope | Status |
 | --- | --- | --- |
 | Data Explorer tools | Get, Run, Create, Update and Delete query. Folds `create_data_explorer_query` into `discourse_create_query`. | [#47986](https://github.com/discourse/discourse/pull/47986), done |
-| Webhook reads | List webhooks, Get webhook, List webhook deliveries. Admin only. Deliveries return metadata, no bodies. | [#48080](https://github.com/discourse/discourse/pull/48080), in review |
-| Theme reads | List themes, Get theme. Admin only. | [#48084](https://github.com/discourse/discourse/pull/48084), in review |
+145: | Webhook reads | List webhooks, Get webhook, List webhook deliveries. Admin only. Deliveries return metadata, no bodies. | [#48080](https://github.com/discourse/discourse/pull/48080), done |
+146: | Theme reads | List themes, Get theme. Admin only. | [#48084](https://github.com/discourse/discourse/pull/48084), done |
 | Tag group reads | Search tag groups (private option), List tag groups and Get tag group (staff only). | [#48085](https://github.com/discourse/discourse/pull/48085), in review |
-| List topics | Private option. | [#48086](https://github.com/discourse/discourse/pull/48086), in review |
-| Profile reads | Get user, Get user summary, List user posts. Private option. | [#48087](https://github.com/discourse/discourse/pull/48087), in review |
+148: | List topics | Private option. | [#48086](https://github.com/discourse/discourse/pull/48086), done |
+149: | Profile reads | Get user, Get user summary, List user posts. Private option. | [#48087](https://github.com/discourse/discourse/pull/48087), done |
 | Group reads | List groups, Get group, List group members, List group posts. Private option. | [#48088](https://github.com/discourse/discourse/pull/48088), in review |
-| Review queue reads | Get review queue count, Get reviewable, Get post revision, Get user moderation summary. Review queue users only; the Agent leaves out items about PMs. | [#48089](https://github.com/discourse/discourse/pull/48089), in review |
+151: | Review queue reads | Get review queue count, Get reviewable, Get post revision, Get user moderation summary. Review queue users only; the Agent leaves out items about PMs. | [#48089](https://github.com/discourse/discourse/pull/48089), done |
 | Catalog spec | Lists every MCP tool and every Agent tool with its decision. | Planned |
 | Agent provenance in the staff log | Shared write tools record that an Agent made the change, for example the Agent ID and the reviewable ID. Today an Agent write and an MCP write look the same, apart from the missing OAuth client ID. Decide the field once for every shared write tool. | Planned |
 
@@ -233,7 +233,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Get post replies | `discourse_get_post_replies`<br>`mcp:content:read` | [#47980](https://github.com/discourse/discourse/pull/47980). Shared through `GetPostReplies.read!`. Private option, like Read. The Agent gets excerpts, not full text. | Done |
 | List latest posts | `discourse_list_latest_posts`<br>`mcp:content:read` | [#47974](https://github.com/discourse/discourse/pull/47974). Shared through `ListLatestPosts.list!`. Private option, like Read. The Agent gets excerpts, not full text, because a page can exceed the model's context. | Done |
 | Get topic view stats | `discourse_get_topic_view_stats`<br>`mcp:content:read` | [#47920](https://github.com/discourse/discourse/pull/47920). Shared through `GetTopicViewStats.read!`. Private option, like Read. MCP keeps its PM scope check. | Done |
-| List topics | `discourse_topic_list`<br>`mcp:content:read` | [#48086](https://github.com/discourse/discourse/pull/48086) (in review). Shared through `ListTopics.list!`. Private option. | Done when #48086 merges |
+236: | List topics | `discourse_topic_list`<br>`mcp:content:read` | [#48086](https://github.com/discourse/discourse/pull/48086). Shared through `ListTopics.list!`. Private option. | Done |
 
 #### PR 2: Categories and tags
 
@@ -255,15 +255,15 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Get user | `discourse_get_user`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087) (in review). Shared through `GetUser.read!`. Private option. | Done when #48087 merges |
-| Get user summary | `discourse_get_user_summary`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087) (in review). Shared through `GetUserSummary.read!`. Private option. | Done when #48087 merges |
+392: | Get theme | `discourse_get_theme`<br>`mcp:themes:read` | [#48084](https://github.com/discourse/discourse/pull/48084). Shared through `GetTheme.read!`. Admin only. | Done |
+258: | Get user | `discourse_get_user`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087). Shared through `GetUser.read!`. Private option. | Done |
 | List user actions | `discourse_list_user_actions`<br>`mcp:content:read` | None | Private option |
-| List user posts | `discourse_list_user_posts`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087) (in review). Shared through `ListUserPosts.list!`. Private option. | Done when #48087 merges |
+259: | Get user summary | `discourse_get_user_summary`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087). Shared through `GetUserSummary.read!`. Private option. | Done |
 | List directory items | `discourse_list_directory_items`<br>`mcp:content:read` | List users looks up users, without directory ranking. | Private option |
-| List groups | `discourse_list_groups`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088) (in review). Shared through `ListGroups.list!`. Private option. | Done when #48088 merges |
+402: | List webhooks | `discourse_list_webhooks`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080). Shared through `ListWebhooks.list!`. Admin only. | Done |
 | Get group | `discourse_get_group`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088) (in review). Shared through `GetGroup.read!`. Private option. | Done when #48088 merges |
 | List group members | `discourse_list_group_members`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088) (in review). Shared through `ListGroupMembers.list!`. Private option. | Done when #48088 merges |
-| List group posts | `discourse_list_group_posts`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088) (in review). Shared through `ListGroupPosts.list!`. Private option. | Done when #48088 merges |
+261: | List user posts | `discourse_list_user_posts`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087). Shared through `ListUserPosts.list!`. Private option. | Done |
 
 #### PR 5: Personal reads
 
@@ -330,12 +330,12 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Get review queue count | `discourse_get_review_queue_count`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089) (in review). Shared through `GetReviewQueueCount.count!`. Review queue users; PM items left out. | Done when #48089 merges |
+333: | Get review queue count | `discourse_get_review_queue_count`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetReviewQueueCount.count!`. Review queue users; PM items left out. | Done |
 | List reviewables | `discourse_list_reviewables`<br>`mcp:moderation:read` | Uses the context user's queue permissions. | Staff, private conversation |
 | List reviewable topics | `discourse_list_reviewable_topics`<br>`mcp:moderation:read` | None | Staff, private conversation |
-| Get reviewable | `discourse_get_reviewable`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089) (in review). Shared through `GetReviewable.read!`. Review queue users; PM items left out. | Done when #48089 merges |
-| Get user moderation summary | `discourse_get_user_moderation_summary`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089) (in review). Shared through `GetUserModerationSummary.read!`. Staff only. | Done when #48089 merges |
-| Get post revision | `discourse_get_post_revision`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089) (in review). Shared through `GetPostRevision.read!`. Review queue users; PM posts left out. | Done when #48089 merges |
+336: | Get reviewable | `discourse_get_reviewable`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetReviewable.read!`. Review queue users; PM items left out. | Done |
+337: | Get user moderation summary | `discourse_get_user_moderation_summary`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetUserModerationSummary.read!`. Staff only. | Done |
+338: | Get post revision | `discourse_get_post_revision`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetPostRevision.read!`. Review queue users; PM posts left out. | Done |
 | Perform reviewable action | `discourse_perform_reviewable_action`<br>`mcp:moderation:write` | The bot acts with the context user's queue permissions. | Keep the bot as actor. Keep human-only decisions. |
 | Suspend user | `discourse_suspend_user`<br>`mcp:moderation:write` | A human reviewer acts after approval. | No change |
 | Unsuspend user | `discourse_unsuspend_user`<br>`mcp:moderation:write` | None | A human reviewer acts after approval. |
@@ -355,7 +355,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Manage group owners | `discourse_manage_group_owners`<br>`mcp:groups:write` | None | The requester acts after confirmation. |
 | Manage group membership | `discourse_manage_group_membership`<br>`mcp:groups:write` | None | Private conversation. The requester joins or leaves. |
 | Handle group membership request | `discourse_handle_group_membership_request`<br>`mcp:groups:write` | None | The requester decides. Confirm grants. |
-| List tag groups | `discourse_list_tag_groups`<br>`mcp:tag-groups:read` | [#48085](https://github.com/discourse/discourse/pull/48085) (in review). Shared through `ListTagGroups.list!`. Staff only. | Done when #48085 merges |
+391: | List themes | `discourse_list_themes`<br>`mcp:themes:read` | [#48084](https://github.com/discourse/discourse/pull/48084). Shared through `ListThemes.list!`. Admin only. | Done |
 | Get tag group | `discourse_get_tag_group`<br>`mcp:tag-groups:read` | [#48085](https://github.com/discourse/discourse/pull/48085) (in review). Shared through `GetTagGroup.read!`. Staff only. | Done when #48085 merges |
 | Create tag group | `discourse_create_tag_group`<br>`mcp:tag-groups:write` | None | The requester acts after confirmation. |
 | Update tag group | `discourse_update_tag_group`<br>`mcp:tag-groups:write` | None | The requester acts after confirmation. |
@@ -389,7 +389,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
 | List themes | `discourse_list_themes`<br>`mcp:themes:read` | [#48084](https://github.com/discourse/discourse/pull/48084) (in review). Shared through `ListThemes.list!`. Admin only. | Done when #48084 merges |
-| Get theme | `discourse_get_theme`<br>`mcp:themes:read` | [#48084](https://github.com/discourse/discourse/pull/48084) (in review). Shared through `GetTheme.read!`. Admin only. | Done when #48084 merges |
+403: | Get webhook | `discourse_get_webhook`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080). Shared through `GetWebhook.read!`. Admin only. | Done |
 | Create theme | `discourse_create_theme`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
 | Update theme | `discourse_update_theme`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
 | Delete theme | `discourse_delete_theme`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
@@ -399,7 +399,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Upload theme asset | `discourse_upload_theme_asset`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
 | Update theme setting | `discourse_update_theme_setting`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
 | Update theme translations | `discourse_update_theme_translations`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
-| List webhooks | `discourse_list_webhooks`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080) (in review). Shared through `ListWebhooks.list!`. Admin only. | Done when #48080 merges |
+404: | List webhook deliveries | `discourse_list_webhook_events`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080). Shared through `ListWebhookEvents.list!`. Admin only; metadata, no bodies. | Done |
 | Get webhook | `discourse_get_webhook`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080) (in review). Shared through `GetWebhook.read!`. Admin only. | Done when #48080 merges |
 | List webhook deliveries | `discourse_list_webhook_events`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080) (in review). Shared through `ListWebhookEvents.list!`. Admin only; metadata, no bodies. | Done when #48080 merges |
 | Create webhook | `discourse_create_webhook`<br>`mcp:webhooks:write` | None | The requester acts after confirmation. |
