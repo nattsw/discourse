@@ -122,7 +122,7 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | 0 | None | Read, Read post, Search | [#47884](https://github.com/discourse/discourse/pull/47884), a follow-up to #47761. Adds `ConversationAudience`. Read, Read post and Search leave out PMs and whispers in shared conversations. History drops them when a private conversation gains a reader. |
 | 1 | `topic_reads.rb`: `read_topic`, `read_topic_posts`, `read_post`, `get_post_replies`, `list_latest_posts`, `get_topic_view_stats`, `topic_list` | Read, Read post, new tools | Paging, selection modes and post ID lookup. Tag visibility comes from `TopicView#visible_tags`, which also fixes MCP PM tags. Get topic view stats: [#47920](https://github.com/discourse/discourse/pull/47920). List latest posts: [#47974](https://github.com/discourse/discourse/pull/47974). Get post replies: [#47980](https://github.com/discourse/discourse/pull/47980). |
 | 2 | `category_list`, `tag_list`, `search_tag_groups` | List categories, List tags, new tool | Agent tag counts use `Tag.topic_count_column`. Staff counts only in a private conversation. |
-| 3 | `search.rb`: `search`, `search_posts`, `filter_topics` | Search, new tools | Depends on the Hot decision. |
+| 3 | `search.rb`: `search`, `search_posts`, `filter_topics` | Search, new tools | Filter topics ships without Hot for the Agent (see Decisions). |
 | 4 | `users.rb` profile reads, `groups.rb` reads except membership requests | List users, new tools | Depends on the List users decision. |
 | 5 | `private_messages.rb` reads, `get_draft`, `bookmark_list`, `notification_list` | New tools | Private conversation conversations only. |
 | 6 | Chat reads, Events, Documentation reads | New tools | One PR for each plugin. |
@@ -161,6 +161,8 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | Audience rule for Agent-only staff reads | Raised by Patch on #48314. List reviewables, Read site setting and List upcoming changes get `PrivateConversationOnly`. Tools with no site data and the writes are left out. The stream reply API replies in a PM, so automation that uses it keeps these tools; Workflows nodes and LLM triage lose them. Stacked on #48314. | [#48338](https://github.com/discourse/discourse/pull/48338), done |
 | Get report | Staff, private conversation. The Agent leaves out the four PM-scope reports. The model schema drops `not` and `propertyNames` (not in Gemini's tool schema); `McpTool.arguments_schema` still checks the full MCP schema. | [#48447](https://github.com/discourse/discourse/pull/48447), in review |
 | List site settings | Admin, private conversation. Masks secrets like MCP. Read site setting and Search settings stay. | [#48448](https://github.com/discourse/discourse/pull/48448), in review |
+| Gemini tool schemas | Raised by tgx on #48447. Tools with a JSON schema go to Gemini as `parametersJsonSchema`, because `parameters` rejects `additionalProperties`. This affected every shared tool on Gemini. Parameter-list tools are unchanged. | [#48471](https://github.com/discourse/discourse/pull/48471), in review |
+| Source spec flake | CI on #48448. The Read source and Read authoring guide specs built a PM topic after stubbing `Rails.root`, so PrettyText could not find `pnpm-lock.yaml` when it loaded first. The topics are now fabricated before the stub. | [#48470](https://github.com/discourse/discourse/pull/48470), in review |
 | Requester Guardian | tgx nit on #48107: `context.user.guardian` in place of `Guardian.new(context.user)`. `invoke` can run with no user when `context.runtime_tools` is not set, and `nil.guardian` raises where `Guardian.new(nil)` refuses. Do it after the audience rule, which makes the user certain in `invoke`. Done for the 22 tools with `PrivateConversationOnly`; the Data Explorer base class keeps `Guardian.new`, because its writes have no such check. Stacked on #48314. | [#48315](https://github.com/discourse/discourse/pull/48315), done |
 | User activity reads | List user actions (the Agent leaves out PM activity), List directory items. Private option. | [#48108](https://github.com/discourse/discourse/pull/48108), done |
 | Agent provenance in the staff log | Shared write tools record that an Agent made the change, for example the Agent ID and the reviewable ID. Today an Agent write and an MCP write look the same, apart from the missing OAuth client ID. Decide the field once for every shared write tool. | Planned |
@@ -219,17 +221,21 @@ Before merge
 - [ ] Run the tool through a Workflows AI agent node.
 - [ ] The PR description names its plan row and lists the approved changes.
 
-## Open decisions
+## Decisions
 
-| Decision | Proposal | Blocks |
-| --- | --- | --- |
-| Do Agent tools follow the MCP exposure settings? | No. Manage tools controls Agents. | PR 1 |
-| What does Hot mean? | Agents use native Hot. MCP keeps daily Top until its clients can move. | PR 3 |
-| Does List users match `list_directory_items` or `list_users`? | `list_directory_items`. `list_users` is staff data. | PR 4 |
-| Can an admin read a PM they have not joined? | No. Agent PM reads need membership. | PR 5 |
-| Should Chat reads mark messages as read? | No, for both entry points, after checking current MCP clients | PR 6 |
-| Who confirms a personal write? | The requester, in the private conversation. Today the staff review queue needs a staff requester. | PR 7 |
-| Which group changes need approval? | Every membership grant, including approved requests | PR 12 |
+| Decision | Answer | Status | Blocks |
+| --- | --- | --- | --- |
+| Do Agent tools follow the MCP exposure settings? | No. Manage tools controls Agents. | Proposed | PR 1 |
+| What does Hot mean? | Filter topics ships without Hot for the Agent. Hot comes later in its own change. MCP is unchanged. | Decided 2026-12-23 | PR 3 |
+| Does List users match `list_directory_items` or `list_users`? | `list_directory_items`. `list_users` is staff data. | Proposed | PR 4 |
+| Can the Agent read the requester's PMs? | Yes, only in a private conversation (`PrivateConversationOnly`), and only PMs the requester is a member of. An admin does not read PMs they have not joined. | Decided 2026-12-23 | PR 5 |
+| Does a conversation where every reader is an admin count as private? | No. The module stays one rule for every tool. Drafts, bookmarks, notifications and PMs are personal, a PM read by an admin in the UI is logged but an Agent reply is not, and a posted reply stays when readers change. An admin-data-only exception can come later if needed, never for PM reads. | Decided 2026-12-23 | None |
+| Should Chat reads mark messages as read? | No. The Agent reads Chat messages without changing the requester's read state. The PR description and commit message say this. MCP is unchanged. | Decided 2026-12-23 | PR 6 |
+| Does List tags share the MCP operation now? | No. The Agent's counts (categories the requester can read, no unpublished shared drafts, no tags without topics) are better than MCP's. Later, move the Agent's count rule into the shared operation, which changes MCP output and needs approval. List categories gets the same review first. | Decided 2026-12-23 | PR 2 |
+| Does Read post upload get an Agent tool? | No. Covered by View image (#42463), which reads post images through the vision model. The two give different outputs, so no alias. | Decided 2026-12-23 | None |
+| How do Gemini models get MCP-shaped tool schemas? | As `parametersJsonSchema`, which takes JSON Schema. Covered in [#48471](https://github.com/discourse/discourse/pull/48471). | Decided 2026-12-23 | None |
+| Who confirms a personal write? | The requester, in the private conversation. Today the staff review queue needs a staff requester. | Proposed | PR 7 |
+| Which group changes need approval? | Every membership grant, including approved requests | Proposed | PR 12 |
 
 ## Appendix
 
@@ -254,7 +260,8 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
 | List categories | `discourse_category_list`<br>`mcp:content:read` | `read_private` (#47761). Parents and subcategories follow the reader. | Share the MCP operation. Keep the Agent output format. |
-| List tags | `discourse_tag_list`<br>`mcp:content:read` | `read_private` (#47761). Private counts come from `CategoryTagStat`. | Counts from `Tag.topic_count_column`. Staff counts only in a private conversation. |
+| List tags | `discourse_tag_list`<br>`mcp:content:read` | `read_private` (#47761). Private counts come from `CategoryTagStat`. | Not now (see Decisions). Later, move the Agent's count rule into the shared operation. |
+| Read post upload | `discourse_read_post_upload`<br>`mcp:content:read` | View image (#42463) | Covered by View image (see Decisions) |
 | Search tag groups | `discourse_search_tag_groups`<br>`mcp:content:read` | [#48085](https://github.com/discourse/discourse/pull/48085). Shared through `SearchTagGroups.search!`. Private option. | Done |
 
 #### PR 3: Search
@@ -263,7 +270,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | --- | --- | --- | --- |
 | Search topics | `discourse_search`<br>`mcp:content:read` | Search with `search_private`. Tags follow the reader. | Keep Search and its options. Add topic results. |
 | Search posts | `discourse_search_posts`<br>`mcp:content:read` | Search finds posts, with no post search contract. | Private option. PM results only in a private conversation. |
-| Filter topics | `discourse_filter_topics`<br>`mcp:content:read` | None | Private option. Hot follows the open decision. |
+| Filter topics | `discourse_filter_topics`<br>`mcp:content:read` | None | Private option. No Hot for the Agent yet. |
 
 #### PR 4: Profiles and groups
 
@@ -295,7 +302,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
 | List Chat channels | `chat_channel_list`<br>`chat:read` | None | Private conversation |
-| Get Chat messages | `discourse_get_chat_messages`<br>`chat:read` | None | Private conversation. Read state follows the open decision. |
+| Get Chat messages | `discourse_get_chat_messages`<br>`chat:read` | None | Private conversation. Does not mark messages as read. |
 | List events | `discourse_calendar_event_list`<br>`discourse-calendar:read` | None | Private option |
 | Read documentation index | `discourse_documentation_index_read`<br>`discourse-doc-categories:read_index` | None | Private option |
 | List unindexed documentation topics | `discourse_documentation_index_list_unindexed_topics`<br>`discourse-doc-categories:read_index` | None | Private conversation. The requester can edit the index. |
