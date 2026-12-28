@@ -166,6 +166,9 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | Protect fitted results in a batch | Raised by tgx and Patch on #48474. On main, `ToolResultGuard#cap` shares the batch across all tools and cuts large results in the middle, so a later large result (for example Read) can shrink a PM result that was already fitted at post boundaries. Read itself has the same author-mixing risk today: a cut keeps one author's text and the next author's text without their "said:" line. With `fit_result`, the PM reads are cut cleanly to their share of the batch, so they no longer need to be kept whole. Read itself does not have `fit_result`, so it can still be cut in the middle, the same as on main. | Done in [#48724](https://github.com/discourse/discourse/pull/48724) for the PM reads, in review |
 | PMs in personal reads | Get draft, List bookmarks and List notifications still leave out PMs ("private message reads need their own decision"). The PM decision now allows PMs the requester takes part in, in a private conversation. Decide whether these tools follow it. | Planned |
 | Gemini tool schemas | Raised by tgx on #48447. Tools with a JSON schema go to Gemini as `parametersJsonSchema`, because `parameters` rejects `additionalProperties`. This affected every shared tool on Gemini. Parameter-list tools are unchanged. | [#48471](https://github.com/discourse/discourse/pull/48471), done |
+| Chat reads | List chat channels and Get chat messages, registered by the Chat plugin when Discourse AI is loaded. `PrivateConversationOnly`, checks `can_chat?`, does not mark messages as read. | [#48725](https://github.com/discourse/discourse/pull/48725), in review |
+| Filter topics and Search posts | Filter topics (without `hot`) and Search posts, through `ForumRead`. Search posts excludes PMs unless `read_private` is on in a private conversation, and rescues anonymous `in:messages` access errors. Both record forum reads for history replay. | [#48726](https://github.com/discourse/discourse/pull/48726), in review |
+| List user accounts | Staff only, through `PrivateConversationOnly`, using `ListUsers.list!` with `AI agent user listing` audit log context for emails. Existing Agent `users` tool stays unchanged. | [#48727](https://github.com/discourse/discourse/pull/48727), in review |
 | Source spec flake | CI on #48448. The Read source and Read authoring guide specs built a PM topic after stubbing `Rails.root`, so PrettyText could not find `pnpm-lock.yaml` when it loaded first. The topics are now fabricated before the stub. | Covered in [#48469](https://github.com/discourse/discourse/pull/48469), done. #48470 closed. |
 | Requester Guardian | tgx nit on #48107: `context.user.guardian` in place of `Guardian.new(context.user)`. `invoke` can run with no user when `context.runtime_tools` is not set, and `nil.guardian` raises where `Guardian.new(nil)` refuses. Do it after the audience rule, which makes the user certain in `invoke`. Done for the 22 tools with `PrivateConversationOnly`; the Data Explorer base class keeps `Guardian.new`, because its writes have no such check. Stacked on #48314. | [#48315](https://github.com/discourse/discourse/pull/48315), done |
 | User activity reads | List user actions (the Agent leaves out PM activity), List directory items. Private option. | [#48108](https://github.com/discourse/discourse/pull/48108), done |
@@ -273,8 +276,8 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
 | Search topics | `discourse_search`<br>`mcp:content:read` | Search with `search_private`. Tags follow the reader. | Keep Search and its options. Add topic results. |
-| Search posts | `discourse_search_posts`<br>`mcp:content:read` | Search finds posts, with no post search contract. | Private option. PM results only in a private conversation. |
-| Filter topics | `discourse_filter_topics`<br>`mcp:content:read` | None | Private option. No Hot for the Agent yet. |
+| Search posts | `discourse_search_posts`<br>`mcp:content:read` | [#48726](https://github.com/discourse/discourse/pull/48726). Shared through `SearchPosts.search!`. Private option; PM results only in a private conversation. | In review |
+| Filter topics | `discourse_filter_topics`<br>`mcp:content:read` | [#48726](https://github.com/discourse/discourse/pull/48726). Shared through `FilterTopics.list!`. Private option; no `hot` view for Agents. | In review |
 
 #### PR 4: Profiles and groups
 
@@ -305,8 +308,8 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| List Chat channels | `chat_channel_list`<br>`chat:read` | None | Private conversation |
-| Get Chat messages | `discourse_get_chat_messages`<br>`chat:read` | None | Private conversation. Does not mark messages as read. |
+| List Chat channels | `chat_channel_list`<br>`chat:read` | [#48725](https://github.com/discourse/discourse/pull/48725). Shared through `Chat::McpTools::ListChannels.list!`. Private conversation. | In review |
+| Get Chat messages | `discourse_get_chat_messages`<br>`chat:read` | [#48725](https://github.com/discourse/discourse/pull/48725). Shared through `Chat::McpTools::ListMessages.list!`. Private conversation; does not mark read. | In review |
 | List events | `discourse_calendar_event_list`<br>`discourse-calendar:read` | None | Private option |
 | Read documentation index | `discourse_documentation_index_read`<br>`discourse-doc-categories:read_index` | None | Private option |
 | List unindexed documentation topics | `discourse_documentation_index_list_unindexed_topics`<br>`discourse-doc-categories:read_index` | None | Private conversation. The requester can edit the index. |
@@ -385,7 +388,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Create tag group | `discourse_create_tag_group`<br>`mcp:tag-groups:write` | None | The requester acts after confirmation. |
 | Update tag group | `discourse_update_tag_group`<br>`mcp:tag-groups:write` | None | The requester acts after confirmation. |
 | Delete tag group | `discourse_delete_tag_group`<br>`mcp:tag-groups:write` | None | The requester acts after confirmation. |
-| List user accounts | `discourse_list_users`<br>`mcp:users:read` | List users has different filters and output. | Staff, private conversation |
+| List user accounts | `discourse_list_users`<br>`mcp:users:read` | [#48727](https://github.com/discourse/discourse/pull/48727). Shared through `ListUsers.list!`. Staff, private conversation. | In review |
 | Create user account | `discourse_create_user`<br>`mcp:users:write` | None | The requester acts after confirmation. |
 | Manage user activation | `discourse_manage_user_activation`<br>`mcp:users:write` | None | The requester acts after confirmation. |
 
