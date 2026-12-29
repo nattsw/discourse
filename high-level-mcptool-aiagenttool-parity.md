@@ -380,22 +380,22 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
 | List group membership requests | `discourse_list_group_membership_requests`<br>`mcp:groups:read` | [#48107](https://github.com/discourse/discourse/pull/48107). Shared through `ListGroupMembershipRequests.list!`. People who can manage the group. | In review |
-| Create group | `discourse_create_group`<br>`mcp:groups:write` | None | The requester acts after confirmation. |
-| Update group | `discourse_update_group`<br>`mcp:groups:write` | None | The requester acts. Confirm privilege and admission changes. |
-| Delete group | `discourse_delete_group`<br>`mcp:groups:write` | None | The requester acts after confirmation. |
-| Manage group members | `discourse_manage_group_members`<br>`mcp:groups:write` | None | The requester acts. Confirm every grant. |
-| Invite group members | `discourse_invite_group_members`<br>`mcp:groups:write` | None | The requester acts after confirmation. |
-| Manage group owners | `discourse_manage_group_owners`<br>`mcp:groups:write` | None | The requester acts after confirmation. |
-| Manage group membership | `discourse_manage_group_membership`<br>`mcp:groups:write` | None | Private conversation. The requester joins or leaves. |
-| Handle group membership request | `discourse_handle_group_membership_request`<br>`mcp:groups:write` | None | The requester decides. Confirm grants. |
+| Create group | `discourse_create_group`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `CreateGroup.create!`. Admin only; mandatory approval; hidden from moderators. | In review |
+| Update group | `discourse_update_group`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `UpdateGroup.update!`. Admin or staff group owner; mandatory approval. | In review |
+| Delete group | `discourse_delete_group`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `DeleteGroup.delete!`. Admin only; mandatory approval; hidden from moderators. | In review |
+| Manage group members | `discourse_manage_group_members`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `ManageGroupMembers.manage!`. Admin or staff group owner; mandatory approval; omits `user_emails`. | In review |
+| Invite group members | `discourse_invite_group_members`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `InviteGroupMembers.invite!`. Requires `can_see_emails?`; mandatory approval; hidden from moderators. | In review |
+| Manage group owners | `discourse_manage_group_owners`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `ManageGroupOwners.manage!`. Admin or staff group owner; mandatory approval; omits `user_emails`. | In review |
+| Manage group membership | `discourse_manage_group_membership`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `ManageGroupMembership.manage!`. Private conversation; requester joins, leaves, or requests directly. | In review |
+| Handle group membership request | `discourse_handle_group_membership_request`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `HandleGroupMembershipRequest.handle!`. Admin or staff group owner; mandatory approval. | In review |
 | List tag groups | `discourse_list_tag_groups`<br>`mcp:tag-groups:read` | [#48085](https://github.com/discourse/discourse/pull/48085). Shared through `ListTagGroups.list!`. Staff only. | Done |
 | Get tag group | `discourse_get_tag_group`<br>`mcp:tag-groups:read` | [#48085](https://github.com/discourse/discourse/pull/48085). Shared through `GetTagGroup.read!`. Staff only. | Done |
-| Create tag group | `discourse_create_tag_group`<br>`mcp:tag-groups:write` | None | The requester acts after confirmation. |
-| Update tag group | `discourse_update_tag_group`<br>`mcp:tag-groups:write` | None | The requester acts after confirmation. |
-| Delete tag group | `discourse_delete_tag_group`<br>`mcp:tag-groups:write` | None | The requester acts after confirmation. |
+| Create tag group | `discourse_create_tag_group`<br>`mcp:tag-groups:write` | [#48803](https://github.com/discourse/discourse/pull/48803). Shared through `CreateTagGroup.create!`. Staff only; tagging enabled; mandatory approval. | In review |
+| Update tag group | `discourse_update_tag_group`<br>`mcp:tag-groups:write` | [#48803](https://github.com/discourse/discourse/pull/48803). Shared through `UpdateTagGroup.update!`. Staff only; tagging enabled; mandatory approval. | In review |
+| Delete tag group | `discourse_delete_tag_group`<br>`mcp:tag-groups:write` | [#48803](https://github.com/discourse/discourse/pull/48803). Shared through `DeleteTagGroup.delete!`. Staff only; tagging enabled; mandatory approval. | In review |
 | List user accounts | `discourse_list_users`<br>`mcp:users:read` | [#48727](https://github.com/discourse/discourse/pull/48727). Shared through `ListUsers.list!`. Staff, private conversation. | Done |
-| Create user account | `discourse_create_user`<br>`mcp:users:write` | None | The requester acts after confirmation. |
-| Manage user activation | `discourse_manage_user_activation`<br>`mcp:users:write` | None | The requester acts after confirmation. |
+| Create user account | `discourse_create_user`<br>`mcp:users:write` | [#48807](https://github.com/discourse/discourse/pull/48807). Shared through `CreateUser.create!`. Admin only; mandatory approval; hidden from moderators; masks credentials in preview. | In review |
+| Manage user activation | `discourse_manage_user_activation`<br>`mcp:users:write` | [#48807](https://github.com/discourse/discourse/pull/48807). Shared through `ManageUserActivation.manage!`. Staff only; mandatory approval; `AI agent user activation` log context. | In review |
 
 #### PR 13: Site administration and Data Explorer
 
@@ -435,11 +435,11 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | List webhooks | `discourse_list_webhooks`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080). Shared through `ListWebhooks.list!`. Admin only. | Done |
 | Get webhook | `discourse_get_webhook`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080). Shared through `GetWebhook.read!`. Admin only. | Done |
 | List webhook deliveries | `discourse_list_webhook_events`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080). Shared through `ListWebhookEvents.list!`. Admin only; metadata, no bodies. | Done |
-| Create webhook | `discourse_create_webhook`<br>`mcp:webhooks:write` | None | The requester acts after confirmation. |
-| Update webhook | `discourse_update_webhook`<br>`mcp:webhooks:write` | None | The requester acts after confirmation. |
-| Delete webhook | `discourse_delete_webhook`<br>`mcp:webhooks:write` | None | The requester acts after confirmation. |
-| Ping webhook | `discourse_ping_webhook`<br>`mcp:webhooks:write` | None | The requester acts after confirmation. |
-| Redeliver webhook event | `discourse_redeliver_webhook_event`<br>`mcp:webhooks:write` | None | The admin requester confirms one delivery. Record the result. |
+| Create webhook | `discourse_create_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `CreateWebhook.create!`. Admin only; mandatory approval; hidden from moderators; masks secret. | In review |
+| Update webhook | `discourse_update_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `UpdateWebhook.update!`. Admin only; mandatory approval; hidden from moderators; masks secret. | In review |
+| Delete webhook | `discourse_delete_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `DeleteWebhook.delete!`. Admin only; mandatory approval; hidden from moderators. | In review |
+| Ping webhook | `discourse_ping_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `PingWebhook.ping!`. Admin only; mandatory approval; hidden from moderators. | In review |
+| Redeliver webhook event | `discourse_redeliver_webhook_event`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `RedeliverWebhookEvent.redeliver!`. Admin only; mandatory approval; hidden from moderators. | In review |
 
 #### Done: Categories (#47405)
 
