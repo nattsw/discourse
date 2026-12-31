@@ -161,9 +161,9 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | Audience rule for Agent-only staff reads | Raised by Patch on #48314. List reviewables, Read site setting and List upcoming changes get `PrivateConversationOnly`. Tools with no site data and the writes are left out. The stream reply API replies in a PM, so automation that uses it keeps these tools; Workflows nodes and LLM triage lose them. Stacked on #48314. | [#48338](https://github.com/discourse/discourse/pull/48338), done |
 | Get report | Staff, private conversation. The Agent leaves out the four PM-scope reports. The model schema drops `not` and `propertyNames` (not in Gemini's tool schema); `McpTool.arguments_schema` still checks the full MCP schema. | [#48447](https://github.com/discourse/discourse/pull/48447), done |
 | List site settings | Admin, private conversation. Masks secrets like MCP. Read site setting and Search settings stay. | [#48448](https://github.com/discourse/discourse/pull/48448), done |
-| PM reads | List private messages and Read private message, through `PrivateConversationOnly`. `members_only: true`: own mailbox, member groups and PMs the requester takes part in, also for admins. A missing group and a hidden group give the same error. When the guard caps a batch and a PM result is over its final limit, it asks the tool to cut itself: Read drops whole posts and marks a post it has to cut with `truncated`; List returns a smaller `per_page` that reads on with no gap. If nothing whole fits, both return a short "no room" error, never a middle cut. [#48474](https://github.com/discourse/discourse/pull/48474) guessed the limit before each tool ran, which kept leaking at the edges, so it is replaced. | [#48724](https://github.com/discourse/discourse/pull/48724), in review |
-| Tool results under one limit | Raised by tgx on #48474. The guard owns the limit. `ToolResultGuard#cap(refit:)` asks a tool with `fit_result` to cut its own result to the final limit, with the guard's token count, and falls back to the middle cut. Done for the PM reads in [#48724](https://github.com/discourse/discourse/pull/48724), in review. Documentation index read still uses its own 30% budget and should move to `fit_result`. | Planned for Documentation |
-| Protect fitted results in a batch | Raised by tgx and Patch on #48474. On main, `ToolResultGuard#cap` shares the batch across all tools and cuts large results in the middle, so a later large result (for example Read) can shrink a PM result that was already fitted at post boundaries. Read itself has the same author-mixing risk today: a cut keeps one author's text and the next author's text without their "said:" line. With `fit_result`, the PM reads are cut cleanly to their share of the batch, so they no longer need to be kept whole. Read itself does not have `fit_result`, so it can still be cut in the middle, the same as on main. | Done in [#48724](https://github.com/discourse/discourse/pull/48724) for the PM reads, in review |
+| PM reads | List private messages and Read private message, through `PrivateConversationOnly`. `members_only: true`: own mailbox, member groups and PMs the requester takes part in, also for admins. A missing group and a hidden group give the same error. When the guard caps a batch and a PM result is over its final limit, it asks the tool to cut itself: Read drops whole posts and marks a post it has to cut with `truncated`; List returns a smaller `per_page` that reads on with no gap. If nothing whole fits, both return a short "no room" error, never a middle cut. [#48474](https://github.com/discourse/discourse/pull/48474) guessed the limit before each tool ran, which kept leaking at the edges, so it is replaced. | [#48724](https://github.com/discourse/discourse/pull/48724), done |
+| Tool results under one limit | Raised by tgx on #48474. The guard owns the limit. `ToolResultGuard#cap(refit:)` asks a tool with `fit_result` to cut its own result to the final limit, with the guard's token count, and falls back to the middle cut. Done for the PM reads in [#48724](https://github.com/discourse/discourse/pull/48724). Documentation index read still uses its own 30% budget and should move to `fit_result`. | Planned for Documentation |
+| Protect fitted results in a batch | Raised by tgx and Patch on #48474. On main, `ToolResultGuard#cap` shares the batch across all tools and cuts large results in the middle, so a later large result (for example Read) can shrink a PM result that was already fitted at post boundaries. Read itself has the same author-mixing risk today: a cut keeps one author's text and the next author's text without their "said:" line. With `fit_result`, the PM reads are cut cleanly to their share of the batch, so they no longer need to be kept whole. Read itself does not have `fit_result`, so it can still be cut in the middle, the same as on main. | Done in [#48724](https://github.com/discourse/discourse/pull/48724) for the PM reads |
 | PMs in personal reads | Get draft, List bookmarks, List notifications, Search posts, and List reviewables still leave out PMs ("private message reads need their own decision"). Enabling PMs in these tools (including a PM search option in the Agent UI) needs private-audience PM tracking in `HistorySnapshot` first. Decide whether these tools follow the PM decision together once replay support lands. | Planned |
 | Gemini tool schemas | Raised by tgx on #48447. Tools with a JSON schema go to Gemini as `parametersJsonSchema`, because `parameters` rejects `additionalProperties`. This affected every shared tool on Gemini. Parameter-list tools are unchanged. | [#48471](https://github.com/discourse/discourse/pull/48471), done |
 | Chat reads | List chat channels and Get chat messages, registered by the Chat plugin when Discourse AI is loaded. `PrivateConversationOnly`, checks `can_chat?`, does not mark messages as read or update viewing state (`track_view: false`). | [#48725](https://github.com/discourse/discourse/pull/48725), done |
@@ -172,11 +172,28 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | List reviewables | Folds existing Agent `ListReviewables` onto `discourse_list_reviewables` through `ListReviewables.list!` with `LEGACY_NAME = "list_reviewables"`, `PrivateConversationOnly`, and `private_messages: false`. | [#48728](https://github.com/discourse/discourse/pull/48728), done |
 | List categories | Folds existing Agent `ListCategories` onto `discourse_category_list` through `ListCategories.visible_categories` (shared `Category.secured` ordering, column projection, and hidden-parent masking), keeping the Agent table format and wiring `LEGACY_NAME = "categories"` through `AiToolAction`, `WorkflowTool.find`, and `Option`. | [#48731](https://github.com/discourse/discourse/pull/48731), done |
 | Read post | Folds existing Agent `ReadPost` onto `discourse_read_post` through `GetPost.find_visible_post!`, adding `post_id` lookup alongside `topic_id`/`post_number`, keeping `LEGACY_NAME = "read_post"` and bounded excerpt output, hiding whispers outside private conversations, and excluding PMs until `HistorySnapshot` PM replay lands. | [#48732](https://github.com/discourse/discourse/pull/48732), done |
-| Read topic and Read topic posts | Folds existing Agent `Read` onto `discourse_read_topic` through `GetTopic.read_posts!` (adding paging with fitted-post continuation, fixing MCP `can_see_tags?`, hiding whispers outside private conversations, keeping `LEGACY_NAME = "read"`), and shares `discourse_read_topic_posts` (`ReadTopicPosts`) through `ReadTopicPosts.read!`. | [#48757](https://github.com/discourse/discourse/pull/48757), in review |
-| Search | Folds existing Agent `Search` onto `discourse_search` through `DiscourseMcp::Tools::Search.execute`, keeping `LEGACY_NAME = "search"`, all existing Agent search parameters/options, semantic search, and `search_private` behavior. | [#48787](https://github.com/discourse/discourse/pull/48787), in review |
+| Read topic and Read topic posts | Folds existing Agent `Read` onto `discourse_read_topic` through `GetTopic.read_posts!` (adding paging with fitted-post continuation, fixing MCP `can_see_tags?`, hiding whispers outside private conversations, keeping `LEGACY_NAME = "read"`), and shares `discourse_read_topic_posts` (`ReadTopicPosts`) through `ReadTopicPosts.read!`. | [#48757](https://github.com/discourse/discourse/pull/48757), done |
+| Search | Folds existing Agent `Search` onto `discourse_search` through `DiscourseMcp::Tools::Search.execute`, keeping `LEGACY_NAME = "search"`, all existing Agent search parameters/options, semantic search, and `search_private` behavior. | [#48787](https://github.com/discourse/discourse/pull/48787), done |
 | Source spec flake | CI on #48448. The Read source and Read authoring guide specs built a PM topic after stubbing `Rails.root`, so PrettyText could not find `pnpm-lock.yaml` when it loaded first. The topics are now fabricated before the stub. | Covered in [#48469](https://github.com/discourse/discourse/pull/48469), done. #48470 closed. |
 | Requester Guardian | tgx nit on #48107: `context.user.guardian` in place of `Guardian.new(context.user)`. `invoke` can run with no user when `context.runtime_tools` is not set, and `nil.guardian` raises where `Guardian.new(nil)` refuses. Do it after the audience rule, which makes the user certain in `invoke`. Done for the 22 tools with `PrivateConversationOnly`; the Data Explorer base class keeps `Guardian.new`, because its writes have no such check. Stacked on #48314. | [#48315](https://github.com/discourse/discourse/pull/48315), done |
 | User activity reads | List user actions (the Agent leaves out PM activity), List directory items. Private option. | [#48108](https://github.com/discourse/discourse/pull/48108), done |
+| Tag group writes | Create, Update, and Delete tag group through `McpWriteTool`. Staff only; tagging enabled; mandatory approval. | [#48803](https://github.com/discourse/discourse/pull/48803), done |
+| Webhook writes | Create, Update, Delete, Ping webhook, and Redeliver webhook event through `McpWriteTool`. Admin only; mandatory approval; hidden from moderators; masks secrets. | [#48806](https://github.com/discourse/discourse/pull/48806), done |
+| User admin writes | Create user account (admin only, hidden from moderators, masks credentials) and Manage user activation (staff only) through `McpWriteTool`. | [#48807](https://github.com/discourse/discourse/pull/48807), done |
+| Group writes | Create, Update, Delete group, Manage group members/owners/membership, Invite group members, and Handle group membership request through `McpWriteTool` (self-membership runs directly in a private conversation). | [#48809](https://github.com/discourse/discourse/pull/48809), done |
+| Personal writes | Save draft, Delete draft, Upload file, Update user, and Set user status in private conversations. Requester acts directly; approval off by default. | [#48898](https://github.com/discourse/discourse/pull/48898), done |
+| Site setting write | Folds `ChangeSiteSetting` onto `discourse_update_site_setting` through `UpdateSiteSetting.update!`. Admin only; private conversation; mandatory approval; keeps `LEGACY_NAME` and plugin vetoes. | [#48903](https://github.com/discourse/discourse/pull/48903), done |
+| Theme writes | Create, Update, Delete, Install, Sync remote theme, Set theme code, Upload theme asset, Update theme setting, and Update theme translations through `McpWriteTool`. Admin only; mandatory approval. | [#48907](https://github.com/discourse/discourse/pull/48907), done |
+| Perform reviewable action | Folds `PerformReviewableAction` onto `discourse_perform_reviewable_action` through `PerformReviewableAction.perform!`, keeping `LEGACY_NAME`, bot actor, automation contexts, and human-only `ReviewableAiToolAction`. | [#48909](https://github.com/discourse/discourse/pull/48909), done |
+| Solved write | Folds `MarkAsSolved` onto `discourse_solved_solution_set` through `SetSolution.set!`, keeping `LEGACY_NAME = "mark_as_solved"` and excluding PMs. | [#48913](https://github.com/discourse/discourse/pull/48913), done |
+| Documentation index write | Edit documentation index (`discourse_documentation_index_patch`) through `McpWriteTool`. Admin only; private conversation; mandatory approval. | [#48914](https://github.com/discourse/discourse/pull/48914), done |
+| Topic moderation folds | Folds `CloseTopic` (`discourse_set_topic_closed`) and `EditPost` (`discourse_update_post`) onto shared MCP operations, keeping `LEGACY_NAME` and existing bot attribution. | [#48915](https://github.com/discourse/discourse/pull/48915), done |
+| Topic and post writes | Create topic, Create post, Update topic, Pin or unpin topic, and Delete or restore post in private conversations. Requester acts; Update topic and Delete/restore post support optional approval (off by default). | [#48972](https://github.com/discourse/discourse/pull/48972), done |
+| Chat write | Create Chat message (`chat_message_create`) registered by the Chat plugin. Private conversation; requester sends; preserves unrelated composer drafts. | [#48974](https://github.com/discourse/discourse/pull/48974), done |
+| Reactions write | Toggle post reaction (`discourse_reactions_post_reaction_set`) registered by the Reactions plugin. Private conversation; requester acts. | [#48981](https://github.com/discourse/discourse/pull/48981), done |
+| Topic voting write | Set topic vote (`discourse_topic_voting_vote_set`) registered by the Topic Voting plugin. Private conversation; requester acts. | [#48985](https://github.com/discourse/discourse/pull/48985), done |
+| PM writes | Create private message, Reply private message, and Invite to private message in private conversations. Requester acts; optional approval off by default. | [#48993](https://github.com/discourse/discourse/pull/48993), done |
+| User moderation lifts | Unsuspend user (`discourse_unsuspend_user`) and Unsilence user (`discourse_unsilence_user`) through `McpWriteTool`. Staff only; private conversation; mandatory approval; links `reviewable_id` on `UserHistory`. | [#48996](https://github.com/discourse/discourse/pull/48996), in review |
 | Agent provenance in the staff log | Shared write tools record that an Agent made the change, for example the Agent ID and the reviewable ID. Today an Agent write and an MCP write look the same, apart from the missing OAuth client ID. Decide the field once for every shared write tool. | Planned |
 
 ### Kept in view
@@ -259,8 +276,8 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Read topic | `discourse_read_topic`<br>`mcp:content:read` | [#48757](https://github.com/discourse/discourse/pull/48757). Shared through `GetTopic.read_posts!`. Private option; paging; whispers only in private conversations; fixes MCP `can_see_tags?`. | In review |
-| Read selected topic posts | `discourse_read_topic_posts`<br>`mcp:content:read` | [#48757](https://github.com/discourse/discourse/pull/48757). Shared through `ReadTopicPosts.read!`. Private option; whispers only in private conversations; no deleted posts or PMs. | In review |
+| Read topic | `discourse_read_topic`<br>`mcp:content:read` | [#48757](https://github.com/discourse/discourse/pull/48757). Shared through `GetTopic.read_posts!`. Private option; paging; whispers only in private conversations; fixes MCP `can_see_tags?`. | Done |
+| Read selected topic posts | `discourse_read_topic_posts`<br>`mcp:content:read` | [#48757](https://github.com/discourse/discourse/pull/48757). Shared through `ReadTopicPosts.read!`. Private option; whispers only in private conversations; no deleted posts or PMs. | Done |
 | Read post | `discourse_read_post`<br>`mcp:content:read` | [#48732](https://github.com/discourse/discourse/pull/48732). Shared through `GetPost.find_visible_post!`. Adds `post_id` lookup; private option; whispers only in private conversations; PMs left out until PM replay lands. | Done |
 | Get post replies | `discourse_get_post_replies`<br>`mcp:content:read` | [#47980](https://github.com/discourse/discourse/pull/47980). Shared through `GetPostReplies.read!`. Private option, like Read. The Agent gets excerpts, not full text. | Done |
 | List latest posts | `discourse_list_latest_posts`<br>`mcp:content:read` | [#47974](https://github.com/discourse/discourse/pull/47974). Shared through `ListLatestPosts.list!`. Private option, like Read. The Agent gets excerpts, not full text, because a page can exceed the model's context. | Done |
@@ -280,7 +297,7 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Search topics | `discourse_search`<br>`mcp:content:read` | [#48787](https://github.com/discourse/discourse/pull/48787). Shared through `DiscourseMcp::Tools::Search.execute`. Keeps `LEGACY_NAME = "search"`, all Agent search options, and `search_private`. | In review |
+| Search topics | `discourse_search`<br>`mcp:content:read` | [#48787](https://github.com/discourse/discourse/pull/48787). Shared through `DiscourseMcp::Tools::Search.execute`. Keeps `LEGACY_NAME = "search"`, all Agent search options, and `search_private`. | Done |
 | Search posts | `discourse_search_posts`<br>`mcp:content:read` | [#48726](https://github.com/discourse/discourse/pull/48726). Shared through `SearchPosts.search!`. Private option; PM results left out until `HistorySnapshot` PM replay lands. | Done |
 | Filter topics | `discourse_filter_topics`<br>`mcp:content:read` | [#48726](https://github.com/discourse/discourse/pull/48726). Shared through `FilterTopics.list!`. Private option; no `hot` view for Agents. | Done |
 
@@ -290,9 +307,9 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | --- | --- | --- | --- |
 | Get user | `discourse_get_user`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087). Shared through `GetUser.read!`. Private option. | Done |
 | Get user summary | `discourse_get_user_summary`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087). Shared through `GetUserSummary.read!`. Private option. | Done |
-| List user actions | `discourse_list_user_actions`<br>`mcp:content:read` | [#48108](https://github.com/discourse/discourse/pull/48108). Shared through `ListUserActions.list!`. Private option; the Agent leaves out PM activity. | In review |
+| List user actions | `discourse_list_user_actions`<br>`mcp:content:read` | [#48108](https://github.com/discourse/discourse/pull/48108). Shared through `ListUserActions.list!`. Private option; the Agent leaves out PM activity. | Done |
 | List user posts | `discourse_list_user_posts`<br>`mcp:content:read` | [#48087](https://github.com/discourse/discourse/pull/48087). Shared through `ListUserPosts.list!`. Private option. | Done |
-| List directory items | `discourse_list_directory_items`<br>`mcp:content:read` | [#48108](https://github.com/discourse/discourse/pull/48108). Shared through `ListDirectoryItems.list!`. Private option. | In review |
+| List directory items | `discourse_list_directory_items`<br>`mcp:content:read` | [#48108](https://github.com/discourse/discourse/pull/48108). Shared through `ListDirectoryItems.list!`. Private option. | Done |
 | List groups | `discourse_list_groups`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088). Shared through `ListGroups.list!`. Private option. | Done |
 | Get group | `discourse_get_group`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088). Shared through `GetGroup.read!`. Private option. | Done |
 | List group members | `discourse_list_group_members`<br>`mcp:groups:read` | [#48088](https://github.com/discourse/discourse/pull/48088). Shared through `ListGroupMembers.list!`. Private option. | Done |
@@ -302,12 +319,12 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Get current user | `discourse_current_user_get`<br>`mcp:profile:read` | [#48104](https://github.com/discourse/discourse/pull/48104). Shared through `CurrentUser.read!`. Needs a signed-in requester. | In review |
-| Get draft | `discourse_get_draft`<br>`mcp:drafts:read` | Draft reference has a different purpose. | Private conversation. The requester's own drafts. |
-| List bookmarks | `discourse_bookmark_list`<br>`mcp:content:read` | None | Private conversation |
-| List notifications | `discourse_notification_list`<br>`mcp:content:read` | None | Private conversation |
-| List private messages | `discourse_list_private_messages`<br>`mcp:private-messages:read` | None | Private conversation |
-| Read private message | `discourse_read_private_message`<br>`mcp:private-messages:read` | None | Private conversation. The requester is a member of the PM. |
+| Get current user | `discourse_current_user_get`<br>`mcp:profile:read` | [#48104](https://github.com/discourse/discourse/pull/48104). Shared through `CurrentUser.read!`. Needs a signed-in requester. | Done |
+| Get draft | `discourse_get_draft`<br>`mcp:drafts:read` | [#48310](https://github.com/discourse/discourse/pull/48310). Shared through `GetDraft.read!`. Private conversation; own drafts; no PM drafts. | Done |
+| List bookmarks | `discourse_bookmark_list`<br>`mcp:content:read` | [#48116](https://github.com/discourse/discourse/pull/48116). Shared through `ListBookmarks.list!`. Private conversation; no PMs. | Done |
+| List notifications | `discourse_notification_list`<br>`mcp:content:read` | [#48116](https://github.com/discourse/discourse/pull/48116). Shared through `ListNotifications.list!`. Private conversation; no PMs or chat message text. | Done |
+| List private messages | `discourse_list_private_messages`<br>`mcp:private-messages:read` | [#48724](https://github.com/discourse/discourse/pull/48724). Shared through `ListPrivateMessages.list!`. Private conversation; `members_only: true`; fitted paging. | Done |
+| Read private message | `discourse_read_private_message`<br>`mcp:private-messages:read` | [#48724](https://github.com/discourse/discourse/pull/48724). Shared through `ReadPrivateMessage.read!`. Private conversation; `members_only: true`; fitted posts. | Done |
 
 #### PR 6: Plugin reads
 
@@ -315,49 +332,49 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | --- | --- | --- | --- |
 | List Chat channels | `chat_channel_list`<br>`chat:read` | [#48725](https://github.com/discourse/discourse/pull/48725). Shared through `Chat::McpTools::ListChannels.list!`. Private conversation. | Done |
 | Get Chat messages | `discourse_get_chat_messages`<br>`chat:read` | [#48725](https://github.com/discourse/discourse/pull/48725). Shared through `Chat::McpTools::ListMessages.list!`. Private conversation; does not mark read. | Done |
-| List events | `discourse_calendar_event_list`<br>`discourse-calendar:read` | None | Private option |
-| Read documentation index | `discourse_documentation_index_read`<br>`discourse-doc-categories:read_index` | None | Private option |
-| List unindexed documentation topics | `discourse_documentation_index_list_unindexed_topics`<br>`discourse-doc-categories:read_index` | None | Private conversation. The requester can edit the index. |
+| List events | `discourse_calendar_event_list`<br>`discourse-calendar:read` | [#48164](https://github.com/discourse/discourse/pull/48164). Shared through `ListEvents.list!`. Private option; excludes PM events. | Done |
+| Read documentation index | `discourse_documentation_index_read`<br>`discourse-doc-categories:read_index` | [#48220](https://github.com/discourse/discourse/pull/48220). Shared through `ReadIndex.read!`. Private option; token-budgeted sidebar. | Done |
+| List unindexed documentation topics | `discourse_documentation_index_list_unindexed_topics`<br>`discourse-doc-categories:read_index` | [#48220](https://github.com/discourse/discourse/pull/48220). Shared through `ListUnindexedTopics.list!`. Admin, private conversation. | Done |
 
 #### PR 7: Approval with one PM reply
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Reply private message | `discourse_reply_private_message`<br>`mcp:private-messages:write` | None | The requester sends after confirmation. Recheck recipients. |
+| Reply private message | `discourse_reply_private_message`<br>`mcp:private-messages:write` | [#48993](https://github.com/discourse/discourse/pull/48993). Shared through `ReplyPrivateMessage.reply!`. Private conversation; requester acts; optional approval off by default. | Done |
 
 #### PR 8: Topic and post writes
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Create topic | `discourse_create_topic`<br>`mcp:content:write` | None | The requester acts. The approval setting applies. |
-| Create post | `discourse_create_post`<br>`mcp:content:write` | None | The requester acts. The approval setting applies. |
-| Update topic | `discourse_update_topic`<br>`mcp:content:write` | Change title, category and tags tools cover parts of it. | The requester acts. The approval setting applies. |
-| Update post | `discourse_update_post`<br>`mcp:content:write` | Edit post records the bot as editor. | Keep the bot as editor. Check the requester's permission. |
-| Close or reopen topic | `discourse_set_topic_closed`<br>`mcp:moderation:write` | Close topic records the bot as actor. | Keep the bot as actor. Recheck topic permissions. |
-| Pin or unpin topic | `discourse_set_topic_pin`<br>`mcp:moderation:write` | None | The requester acts. The approval setting applies. |
-| Delete or restore post | `discourse_post_set_deleted`<br>`mcp:content:write` | None | The requester acts. The approval setting applies. |
+| Create topic | `discourse_create_topic`<br>`mcp:content:write` | [#48972](https://github.com/discourse/discourse/pull/48972). Shared through `CreateTopic.create!`. Private conversation; requester acts directly. | Done |
+| Create post | `discourse_create_post`<br>`mcp:content:write` | [#48972](https://github.com/discourse/discourse/pull/48972). Shared through `CreatePost.create!`. Private conversation; requester acts directly. | Done |
+| Update topic | `discourse_update_topic`<br>`mcp:content:write` | [#48972](https://github.com/discourse/discourse/pull/48972). Shared through `UpdateTopic.update!`. Private conversation; optional approval off by default. | Done |
+| Update post | `discourse_update_post`<br>`mcp:content:write` | [#48915](https://github.com/discourse/discourse/pull/48915). Folded `EditPost` onto `UpdatePost.update!`. Keeps `LEGACY_NAME = "edit_post"` and bot editor attribution. | Done |
+| Close or reopen topic | `discourse_set_topic_closed`<br>`mcp:moderation:write` | [#48915](https://github.com/discourse/discourse/pull/48915). Folded `CloseTopic` onto `SetTopicClosed.set!`. Keeps `LEGACY_NAME = "close_topic"` and bot actor attribution. | Done |
+| Pin or unpin topic | `discourse_set_topic_pin`<br>`mcp:moderation:write` | [#48972](https://github.com/discourse/discourse/pull/48972). Shared through `SetTopicPin.set!`. Private conversation; staff only; mandatory approval. | Done |
+| Delete or restore post | `discourse_post_set_deleted`<br>`mcp:content:write` | [#48972](https://github.com/discourse/discourse/pull/48972). Shared through `SetPostDeleted.set!`. Private conversation; optional approval off by default. | Done |
 
 #### PR 9: Personal writes
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Create private message | `discourse_create_private_message`<br>`mcp:private-messages:write` | None | The requester sends after confirming the text and recipients. |
-| Invite to private message | `discourse_invite_to_private_message`<br>`mcp:private-messages:write` | None | The requester confirms the invitee and the PM. |
-| Save draft | `discourse_save_draft`<br>`mcp:drafts:write` | None | Private conversation. The requester acts. |
-| Delete draft | `discourse_delete_draft`<br>`mcp:drafts:write` | None | Private conversation. The requester acts. |
-| Upload file | `discourse_upload_file`<br>`mcp:content:write` | None | The requester acts. The approval setting applies. |
-| Update user | `discourse_update_user`<br>`mcp:profile:write` | None | Private conversation. The requester acts. |
-| Set user status | `discourse_user_status_set`<br>`mcp:content:write` | None | Private conversation. The requester acts. |
+| Create private message | `discourse_create_private_message`<br>`mcp:private-messages:write` | [#48993](https://github.com/discourse/discourse/pull/48993). Shared through `CreatePrivateMessage.create!`. Private conversation; requester acts; optional approval off by default. | Done |
+| Invite to private message | `discourse_invite_to_private_message`<br>`mcp:private-messages:write` | [#48993](https://github.com/discourse/discourse/pull/48993). Shared through `InviteToPrivateMessage.invite!`. Private conversation; requester acts; optional approval off by default. | Done |
+| Save draft | `discourse_save_draft`<br>`mcp:drafts:write` | [#48898](https://github.com/discourse/discourse/pull/48898). Shared through `SaveDraft.save!`. Private conversation; no PM drafts; requires `sequence` to overwrite. | Done |
+| Delete draft | `discourse_delete_draft`<br>`mcp:drafts:write` | [#48898](https://github.com/discourse/discourse/pull/48898). Shared through `DeleteDraft.delete!`. Private conversation; no PM drafts. | Done |
+| Upload file | `discourse_upload_file`<br>`mcp:content:write` | [#48898](https://github.com/discourse/discourse/pull/48898). Shared through `UploadFile.upload!`. Private conversation. | Done |
+| Update user | `discourse_update_user`<br>`mcp:profile:write` | [#48898](https://github.com/discourse/discourse/pull/48898). Shared through `UpdateUser.update!`. Private conversation; own profile only. | Done |
+| Set user status | `discourse_user_status_set`<br>`mcp:content:write` | [#48898](https://github.com/discourse/discourse/pull/48898). Shared through `SetUserStatus.set!`. Private conversation; enforces `enable_user_status`. | Done |
 
 #### PR 10: Plugin writes
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| Create Chat message | `chat_message_create`<br>`chat:write` | None | The requester sends. Keep unrelated composer drafts. |
-| Mark or unmark solution | `discourse_solved_solution_set`<br>`discourse-solved:write` | Mark as solved uses the current or approving user. | Keep the current actor. |
-| Toggle post reaction | `discourse_reactions_post_reaction_set`<br>`discourse-reactions:write` | None | The requester acts. The approval setting applies. |
-| Set topic vote | `discourse_topic_voting_vote_set`<br>`discourse-topic-voting:write` | None | The requester acts. The approval setting applies. |
-| Edit documentation index | `discourse_documentation_index_patch`<br>`discourse-doc-categories:write_index` | None | The requester acts after confirmation. |
+| Create Chat message | `chat_message_create`<br>`chat:write` | [#48974](https://github.com/discourse/discourse/pull/48974). Shared through `Chat::McpTools::CreateMessage.create!`. Private conversation; requester sends; preserves composer drafts. | Done |
+| Mark or unmark solution | `discourse_solved_solution_set`<br>`discourse-solved:write` | [#48913](https://github.com/discourse/discourse/pull/48913). Shared through `SetSolution.set!`. Keeps `LEGACY_NAME = "mark_as_solved"`, approval, and excludes PMs. | Done |
+| Toggle post reaction | `discourse_reactions_post_reaction_set`<br>`discourse-reactions:write` | [#48981](https://github.com/discourse/discourse/pull/48981). Shared through `SetPostReaction.set!`. Private conversation; requester acts. | Done |
+| Set topic vote | `discourse_topic_voting_vote_set`<br>`discourse-topic-voting:write` | [#48985](https://github.com/discourse/discourse/pull/48985). Shared through `SetTopicVote.set!`. Private conversation; requester acts. | Done |
+| Edit documentation index | `discourse_documentation_index_patch`<br>`discourse-doc-categories:write_index` | [#48914](https://github.com/discourse/discourse/pull/48914). Shared through `PatchIndex.patch!`. Admin only; private conversation; mandatory approval. | Done |
 
 #### PR 11: Moderation
 
@@ -365,46 +382,46 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | --- | --- | --- | --- |
 | Get review queue count | `discourse_get_review_queue_count`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetReviewQueueCount.count!`. Review queue users; PM items left out. | Done |
 | List reviewables | `discourse_list_reviewables`<br>`mcp:moderation:read` | [#48728](https://github.com/discourse/discourse/pull/48728). Shared through `ListReviewables.list!`. Review queue users, private conversation; PM items left out. | Done |
-| List reviewable topics | `discourse_list_reviewable_topics`<br>`mcp:moderation:read` | [#48105](https://github.com/discourse/discourse/pull/48105). Shared through `ListReviewableTopics.list!`. Review queue users; the Agent leaves out PMs. | In review |
+| List reviewable topics | `discourse_list_reviewable_topics`<br>`mcp:moderation:read` | [#48105](https://github.com/discourse/discourse/pull/48105). Shared through `ListReviewableTopics.list!`. Review queue users; the Agent leaves out PMs. | Done |
 | Get reviewable | `discourse_get_reviewable`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetReviewable.read!`. Review queue users; PM items left out. | Done |
 | Get user moderation summary | `discourse_get_user_moderation_summary`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetUserModerationSummary.read!`. Staff only. | Done |
 | Get post revision | `discourse_get_post_revision`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetPostRevision.read!`. Review queue users; PM posts left out. | Done |
-| Perform reviewable action | `discourse_perform_reviewable_action`<br>`mcp:moderation:write` | The bot acts with the context user's queue permissions. | Keep the bot as actor. Keep human-only decisions. |
+| Perform reviewable action | `discourse_perform_reviewable_action`<br>`mcp:moderation:write` | [#48909](https://github.com/discourse/discourse/pull/48909). Shared through `PerformReviewableAction.perform!`. Keeps `LEGACY_NAME`, bot actor, automation contexts, and human-only `ReviewableAiToolAction`. | Done |
 | Suspend user | `discourse_suspend_user`<br>`mcp:moderation:write` | A human reviewer acts after approval. | No change |
-| Unsuspend user | `discourse_unsuspend_user`<br>`mcp:moderation:write` | None | A human reviewer acts after approval. |
+| Unsuspend user | `discourse_unsuspend_user`<br>`mcp:moderation:write` | [#48996](https://github.com/discourse/discourse/pull/48996). Shared through `UnsuspendUser.unsuspend!`. Staff only; private conversation; mandatory approval; links `reviewable_id` in `UserHistory`. | In review |
 | Silence user | `discourse_silence_user`<br>`mcp:moderation:write` | A human reviewer acts after approval. | No change |
-| Unsilence user | `discourse_unsilence_user`<br>`mcp:moderation:write` | None | A human reviewer acts after approval. |
+| Unsilence user | `discourse_unsilence_user`<br>`mcp:moderation:write` | [#48996](https://github.com/discourse/discourse/pull/48996). Shared through `UnsilenceUser.unsilence!`. Staff only; private conversation; mandatory approval; links `reviewable_id` in `UserHistory`. | In review |
 
 #### PR 12: Group, tag group and account administration
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| List group membership requests | `discourse_list_group_membership_requests`<br>`mcp:groups:read` | [#48107](https://github.com/discourse/discourse/pull/48107). Shared through `ListGroupMembershipRequests.list!`. People who can manage the group. | In review |
-| Create group | `discourse_create_group`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `CreateGroup.create!`. Admin only; mandatory approval; hidden from moderators. | In review |
-| Update group | `discourse_update_group`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `UpdateGroup.update!`. Admin or staff group owner; mandatory approval. | In review |
-| Delete group | `discourse_delete_group`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `DeleteGroup.delete!`. Admin only; mandatory approval; hidden from moderators. | In review |
-| Manage group members | `discourse_manage_group_members`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `ManageGroupMembers.manage!`. Admin or staff group owner; mandatory approval; omits `user_emails`. | In review |
-| Invite group members | `discourse_invite_group_members`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `InviteGroupMembers.invite!`. Requires `can_see_emails?`; mandatory approval; hidden from moderators. | In review |
-| Manage group owners | `discourse_manage_group_owners`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `ManageGroupOwners.manage!`. Admin or staff group owner; mandatory approval; omits `user_emails`. | In review |
-| Manage group membership | `discourse_manage_group_membership`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `ManageGroupMembership.manage!`. Private conversation; requester joins, leaves, or requests directly. | In review |
-| Handle group membership request | `discourse_handle_group_membership_request`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `HandleGroupMembershipRequest.handle!`. Admin or staff group owner; mandatory approval. | In review |
+| List group membership requests | `discourse_list_group_membership_requests`<br>`mcp:groups:read` | [#48107](https://github.com/discourse/discourse/pull/48107). Shared through `ListGroupMembershipRequests.list!`. People who can manage the group. | Done |
+| Create group | `discourse_create_group`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `CreateGroup.create!`. Admin only; mandatory approval; hidden from moderators. | Done |
+| Update group | `discourse_update_group`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `UpdateGroup.update!`. Admin or staff group owner; mandatory approval. | Done |
+| Delete group | `discourse_delete_group`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `DeleteGroup.delete!`. Admin only; mandatory approval; hidden from moderators. | Done |
+| Manage group members | `discourse_manage_group_members`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `ManageGroupMembers.manage!`. Admin or staff group owner; mandatory approval; omits `user_emails`. | Done |
+| Invite group members | `discourse_invite_group_members`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `InviteGroupMembers.invite!`. Requires `can_see_emails?`; mandatory approval; hidden from moderators. | Done |
+| Manage group owners | `discourse_manage_group_owners`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `ManageGroupOwners.manage!`. Admin or staff group owner; mandatory approval; omits `user_emails`. | Done |
+| Manage group membership | `discourse_manage_group_membership`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `ManageGroupMembership.manage!`. Private conversation; requester joins, leaves, or requests directly. | Done |
+| Handle group membership request | `discourse_handle_group_membership_request`<br>`mcp:groups:write` | [#48809](https://github.com/discourse/discourse/pull/48809). Shared through `HandleGroupMembershipRequest.handle!`. Admin or staff group owner; mandatory approval. | Done |
 | List tag groups | `discourse_list_tag_groups`<br>`mcp:tag-groups:read` | [#48085](https://github.com/discourse/discourse/pull/48085). Shared through `ListTagGroups.list!`. Staff only. | Done |
 | Get tag group | `discourse_get_tag_group`<br>`mcp:tag-groups:read` | [#48085](https://github.com/discourse/discourse/pull/48085). Shared through `GetTagGroup.read!`. Staff only. | Done |
-| Create tag group | `discourse_create_tag_group`<br>`mcp:tag-groups:write` | [#48803](https://github.com/discourse/discourse/pull/48803). Shared through `CreateTagGroup.create!`. Staff only; tagging enabled; mandatory approval. | In review |
-| Update tag group | `discourse_update_tag_group`<br>`mcp:tag-groups:write` | [#48803](https://github.com/discourse/discourse/pull/48803). Shared through `UpdateTagGroup.update!`. Staff only; tagging enabled; mandatory approval. | In review |
-| Delete tag group | `discourse_delete_tag_group`<br>`mcp:tag-groups:write` | [#48803](https://github.com/discourse/discourse/pull/48803). Shared through `DeleteTagGroup.delete!`. Staff only; tagging enabled; mandatory approval. | In review |
+| Create tag group | `discourse_create_tag_group`<br>`mcp:tag-groups:write` | [#48803](https://github.com/discourse/discourse/pull/48803). Shared through `CreateTagGroup.create!`. Staff only; tagging enabled; mandatory approval. | Done |
+| Update tag group | `discourse_update_tag_group`<br>`mcp:tag-groups:write` | [#48803](https://github.com/discourse/discourse/pull/48803). Shared through `UpdateTagGroup.update!`. Staff only; tagging enabled; mandatory approval. | Done |
+| Delete tag group | `discourse_delete_tag_group`<br>`mcp:tag-groups:write` | [#48803](https://github.com/discourse/discourse/pull/48803). Shared through `DeleteTagGroup.delete!`. Staff only; tagging enabled; mandatory approval. | Done |
 | List user accounts | `discourse_list_users`<br>`mcp:users:read` | [#48727](https://github.com/discourse/discourse/pull/48727). Shared through `ListUsers.list!`. Staff, private conversation. | Done |
-| Create user account | `discourse_create_user`<br>`mcp:users:write` | [#48807](https://github.com/discourse/discourse/pull/48807). Shared through `CreateUser.create!`. Admin only; mandatory approval; hidden from moderators; masks credentials in preview. | In review |
-| Manage user activation | `discourse_manage_user_activation`<br>`mcp:users:write` | [#48807](https://github.com/discourse/discourse/pull/48807). Shared through `ManageUserActivation.manage!`. Staff only; mandatory approval; `AI agent user activation` log context. | In review |
+| Create user account | `discourse_create_user`<br>`mcp:users:write` | [#48807](https://github.com/discourse/discourse/pull/48807). Shared through `CreateUser.create!`. Admin only; mandatory approval; hidden from moderators; masks credentials in preview. | Done |
+| Manage user activation | `discourse_manage_user_activation`<br>`mcp:users:write` | [#48807](https://github.com/discourse/discourse/pull/48807). Shared through `ManageUserActivation.manage!`. Staff only; mandatory approval; `AI agent user activation` log context. | Done |
 
 #### PR 13: Site administration and Data Explorer
 
 | Tool | MCP | Agent now | Planned |
 | --- | --- | --- | --- |
-| List site settings | `discourse_list_site_settings`<br>`mcp:site-settings:read` | Search settings and Read site setting cover parts of it. | Admin, private conversation |
-| Update site setting | `discourse_update_site_setting`<br>`mcp:site-settings:write` | Change site setting supports reviewed changes. | Admin, after approval. Keep plugin vetoes. |
-| List reports | `discourse_list_reports`<br>`mcp:reports:read` | [#48103](https://github.com/discourse/discourse/pull/48103). Shared through `ListReports.list!`. Staff only. | In review |
-| Get report | `discourse_get_report`<br>`mcp:reports:read`, plus `mcp:private-messages:read` for sensitive reports | None | Staff, private conversation |
+| List site settings | `discourse_list_site_settings`<br>`mcp:site-settings:read` | [#48448](https://github.com/discourse/discourse/pull/48448). Shared through `ListSiteSettings.list!`. Admin, private conversation; masks secrets. | Done |
+| Update site setting | `discourse_update_site_setting`<br>`mcp:site-settings:write` | [#48903](https://github.com/discourse/discourse/pull/48903). Shared through `UpdateSiteSetting.update!`. Admin only; private conversation; mandatory approval; keeps `LEGACY_NAME` and plugin vetoes. | Done |
+| List reports | `discourse_list_reports`<br>`mcp:reports:read` | [#48103](https://github.com/discourse/discourse/pull/48103). Shared through `ListReports.list!`. Staff only. | Done |
+| Get report | `discourse_get_report`<br>`mcp:reports:read`, plus `mcp:private-messages:read` for sensitive reports | [#48447](https://github.com/discourse/discourse/pull/48447). Shared through `GetReport.read!`. Staff, private conversation; excludes four PM-scope reports. | Done |
 | Get setup guide | `discourse_get_setup_guide`<br>`mcp:site-settings:read` | [#47919](https://github.com/discourse/discourse/pull/47919). Shared through `GetSetupGuide.read!`. Admin only. The Agent gets every snapshot part and its own tool list. Only MCP records the onboarding step. | Done |
 | Get source version | `discourse_source_version`<br>`mcp:repository:read` | [#47890](https://github.com/discourse/discourse/pull/47890). Shared through `SourceVersion.read!`. Admin only. | Done |
 | Read source | `discourse_read_source`<br>`mcp:repository:read` | [#47904](https://github.com/discourse/discourse/pull/47904). Shared through `ReadSource.read!`. Admin only. | Done |
@@ -423,23 +440,23 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | --- | --- | --- | --- |
 | List themes | `discourse_list_themes`<br>`mcp:themes:read` | [#48084](https://github.com/discourse/discourse/pull/48084). Shared through `ListThemes.list!`. Admin only. | Done |
 | Get theme | `discourse_get_theme`<br>`mcp:themes:read` | [#48084](https://github.com/discourse/discourse/pull/48084). Shared through `GetTheme.read!`. Admin only. | Done |
-| Create theme | `discourse_create_theme`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
-| Update theme | `discourse_update_theme`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
-| Delete theme | `discourse_delete_theme`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
-| Install theme | `discourse_install_theme`<br>`mcp:themes:write` | Install popular theme covers a short list. | The admin requester confirms the source. Runs in the background. |
-| Sync remote theme | `discourse_sync_remote_theme`<br>`mcp:themes:write` | None | The admin requester confirms the remote. Runs in the background. |
-| Set theme code | `discourse_set_theme_code`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
-| Upload theme asset | `discourse_upload_theme_asset`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
-| Update theme setting | `discourse_update_theme_setting`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
-| Update theme translations | `discourse_update_theme_translations`<br>`mcp:themes:write` | None | The requester acts after confirmation. |
+| Create theme | `discourse_create_theme`<br>`mcp:themes:write` | [#48907](https://github.com/discourse/discourse/pull/48907). Shared through `CreateTheme.create!`. Admin only; private conversation; mandatory approval. | Done |
+| Update theme | `discourse_update_theme`<br>`mcp:themes:write` | [#48907](https://github.com/discourse/discourse/pull/48907). Shared through `UpdateTheme.update!`. Admin only; private conversation; mandatory approval. | Done |
+| Delete theme | `discourse_delete_theme`<br>`mcp:themes:write` | [#48907](https://github.com/discourse/discourse/pull/48907). Shared through `DeleteTheme.delete!`. Admin only; private conversation; mandatory approval. | Done |
+| Install theme | `discourse_install_theme`<br>`mcp:themes:write` | [#48907](https://github.com/discourse/discourse/pull/48907). Shared through `InstallTheme.install!`. Admin only; mandatory approval; fingerprints archives; shows `run_migrations`. | Done |
+| Sync remote theme | `discourse_sync_remote_theme`<br>`mcp:themes:write` | [#48907](https://github.com/discourse/discourse/pull/48907). Shared through `SyncRemoteTheme.sync!`. Admin only; mandatory approval; pins `expected_remote_url`; syncs placeholder children. | Done |
+| Set theme code | `discourse_set_theme_code`<br>`mcp:themes:write` | [#48907](https://github.com/discourse/discourse/pull/48907). Shared through `SetThemeCode.set!`. Admin only; mandatory approval; keeps `expected_code_revision`. | Done |
+| Upload theme asset | `discourse_upload_theme_asset`<br>`mcp:themes:write` | [#48907](https://github.com/discourse/discourse/pull/48907). Shared through `UploadThemeAsset.upload!`. Admin only; mandatory approval; fingerprints binary payloads. | Done |
+| Update theme setting | `discourse_update_theme_setting`<br>`mcp:themes:write` | [#48907](https://github.com/discourse/discourse/pull/48907). Shared through `UpdateThemeSetting.update!`. Admin only; mandatory approval. | Done |
+| Update theme translations | `discourse_update_theme_translations`<br>`mcp:themes:write` | [#48907](https://github.com/discourse/discourse/pull/48907). Shared through `UpdateThemeTranslations.update!`. Admin only; mandatory approval. | Done |
 | List webhooks | `discourse_list_webhooks`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080). Shared through `ListWebhooks.list!`. Admin only. | Done |
 | Get webhook | `discourse_get_webhook`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080). Shared through `GetWebhook.read!`. Admin only. | Done |
 | List webhook deliveries | `discourse_list_webhook_events`<br>`mcp:webhooks:read` | [#48080](https://github.com/discourse/discourse/pull/48080). Shared through `ListWebhookEvents.list!`. Admin only; metadata, no bodies. | Done |
-| Create webhook | `discourse_create_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `CreateWebhook.create!`. Admin only; mandatory approval; hidden from moderators; masks secret. | In review |
-| Update webhook | `discourse_update_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `UpdateWebhook.update!`. Admin only; mandatory approval; hidden from moderators; masks secret. | In review |
-| Delete webhook | `discourse_delete_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `DeleteWebhook.delete!`. Admin only; mandatory approval; hidden from moderators. | In review |
-| Ping webhook | `discourse_ping_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `PingWebhook.ping!`. Admin only; mandatory approval; hidden from moderators. | In review |
-| Redeliver webhook event | `discourse_redeliver_webhook_event`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `RedeliverWebhookEvent.redeliver!`. Admin only; mandatory approval; hidden from moderators. | In review |
+| Create webhook | `discourse_create_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `CreateWebhook.create!`. Admin only; mandatory approval; hidden from moderators; masks secret. | Done |
+| Update webhook | `discourse_update_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `UpdateWebhook.update!`. Admin only; mandatory approval; hidden from moderators; masks secret. | Done |
+| Delete webhook | `discourse_delete_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `DeleteWebhook.delete!`. Admin only; mandatory approval; hidden from moderators. | Done |
+| Ping webhook | `discourse_ping_webhook`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `PingWebhook.ping!`. Admin only; mandatory approval; hidden from moderators. | Done |
+| Redeliver webhook event | `discourse_redeliver_webhook_event`<br>`mcp:webhooks:write` | [#48806](https://github.com/discourse/discourse/pull/48806). Shared through `RedeliverWebhookEvent.redeliver!`. Admin only; mandatory approval; hidden from moderators. | Done |
 
 #### Done: Categories (#47405)
 
