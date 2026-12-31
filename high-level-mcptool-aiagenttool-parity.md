@@ -193,7 +193,7 @@ Use one PR for each tool family. A family is usually one file in `lib/discourse_
 | Reactions write | Toggle post reaction (`discourse_reactions_post_reaction_set`) registered by the Reactions plugin. Private conversation; requester acts. | [#48981](https://github.com/discourse/discourse/pull/48981), done |
 | Topic voting write | Set topic vote (`discourse_topic_voting_vote_set`) registered by the Topic Voting plugin. Private conversation; requester acts. | [#48985](https://github.com/discourse/discourse/pull/48985), done |
 | PM writes | Create private message, Reply private message, and Invite to private message in private conversations. Requester acts; optional approval off by default. | [#48993](https://github.com/discourse/discourse/pull/48993), done |
-| User moderation lifts | Unsuspend user (`discourse_unsuspend_user`) and Unsilence user (`discourse_unsilence_user`) through `McpWriteTool`. Staff only; private conversation; mandatory approval; links `reviewable_id` on `UserHistory`. | [#48996](https://github.com/discourse/discourse/pull/48996), in review |
+| User moderation lifts | Unsuspend user (`discourse_unsuspend_user`) and Unsilence user (`discourse_unsilence_user`) through `McpWriteTool`. Staff only; private conversation; mandatory approval; links `reviewable_id` on `UserHistory`. | [#48996](https://github.com/discourse/discourse/pull/48996), done |
 | Agent provenance in the staff log | Shared write tools record that an Agent made the change, for example the Agent ID and the reviewable ID. Today an Agent write and an MCP write look the same, apart from the missing OAuth client ID. Decide the field once for every shared write tool. | Planned |
 
 ### Kept in view
@@ -254,17 +254,17 @@ Before merge
 
 | Decision | Answer | Status | Blocks |
 | --- | --- | --- | --- |
-| Do Agent tools follow the MCP exposure settings? | No. Manage tools controls Agents. | Proposed | PR 1 |
-| What does Hot mean? | Filter topics ships without Hot for the Agent. Hot comes later in its own change. MCP is unchanged. | Decided 2026-12-23 | PR 3 |
-| Does List users match `list_directory_items` or `list_users`? | `list_directory_items`. `list_users` is staff data. | Proposed | PR 4 |
-| Can the Agent read the requester's PMs? | Yes, only in a private conversation (`PrivateConversationOnly`), and only PMs the requester is a member of. An admin does not read PMs they have not joined. | Decided 2026-12-23 | PR 5 |
+| Do Agent tools follow the MCP exposure settings? | No. Manage tools controls Agents. | Decided | Done |
+| What does Hot mean? | Filter topics ships without Hot for the Agent. Hot comes later in its own change. MCP is unchanged. | Decided 2026-12-23 | Done |
+| Does List users match `list_directory_items` or `list_users`? | `list_directory_items`. `list_users` is staff data. | Decided | Done |
+| Can the Agent read the requester's PMs? | Yes, only in a private conversation (`PrivateConversationOnly`), and only PMs the requester is a member of. An admin does not read PMs they have not joined. | Decided 2026-12-23 | Done |
 | Does a conversation where every reader is an admin count as private? | No. The module stays one rule for every tool. Drafts, bookmarks, notifications and PMs are personal, a PM read by an admin in the UI is logged but an Agent reply is not, and a posted reply stays when readers change. An admin-data-only exception can come later if needed, never for PM reads. | Decided 2026-12-23 | None |
-| Should Chat reads mark messages as read? | No. The Agent reads Chat messages without changing the requester's read state. The PR description and commit message say this. MCP is unchanged. | Decided 2026-12-23 | PR 6 |
+| Should Chat reads mark messages as read? | No. The Agent reads Chat messages without changing the requester's read state. The PR description and commit message say this. MCP is unchanged. | Decided 2026-12-23 | Done |
 | Does List tags share the MCP operation now? | No. The Agent's counts (categories the requester can read, no unpublished shared drafts, no tags without topics) are better than MCP's. Later, move the Agent's count rule into the shared operation, which changes MCP output and needs approval. List categories gets the same review first. | Decided 2026-12-23 | PR 2 |
 | Does Read post upload get an Agent tool? | No. Covered by View image (#42463), which reads post images through the vision model. The two give different outputs, so no alias. | Decided 2026-12-23 | None |
-| How do Gemini models get MCP-shaped tool schemas? | As `parametersJsonSchema`, which takes JSON Schema. Covered in [#48471](https://github.com/discourse/discourse/pull/48471). | Decided 2026-12-23 | None |
-| Who confirms a personal write? | The requester, in the private conversation. Today the staff review queue needs a staff requester. | Proposed | PR 7 |
-| Which group changes need approval? | Every membership grant, including approved requests | Proposed | PR 12 |
+| How do Gemini models get MCP-shaped tool schemas? | As `parametersJsonSchema`, which takes JSON Schema. Covered in [#48471](https://github.com/discourse/discourse/pull/48471). | Decided 2026-12-23 | Done |
+| Who confirms a personal write? | Non-admin and personal writes default off for approval so admins can turn approval on per tool if needed. Staff and admin writes keep mandatory approval through `ReviewableAiToolAction`. | Decided 2026-12-30 | Done |
+| Which group changes need approval? | Admin and owner group writes keep mandatory approval; self-membership (`ManageGroupMembership`) runs directly in a private conversation. | Decided | Done |
 
 ## Appendix
 
@@ -388,9 +388,9 @@ One row for each MCP tool on main at `30a71f7503`. "Private option" means public
 | Get post revision | `discourse_get_post_revision`<br>`mcp:moderation:read` | [#48089](https://github.com/discourse/discourse/pull/48089). Shared through `GetPostRevision.read!`. Review queue users; PM posts left out. | Done |
 | Perform reviewable action | `discourse_perform_reviewable_action`<br>`mcp:moderation:write` | [#48909](https://github.com/discourse/discourse/pull/48909). Shared through `PerformReviewableAction.perform!`. Keeps `LEGACY_NAME`, bot actor, automation contexts, and human-only `ReviewableAiToolAction`. | Done |
 | Suspend user | `discourse_suspend_user`<br>`mcp:moderation:write` | A human reviewer acts after approval. | No change |
-| Unsuspend user | `discourse_unsuspend_user`<br>`mcp:moderation:write` | [#48996](https://github.com/discourse/discourse/pull/48996). Shared through `UnsuspendUser.unsuspend!`. Staff only; private conversation; mandatory approval; links `reviewable_id` in `UserHistory`. | In review |
+| Unsuspend user | `discourse_unsuspend_user`<br>`mcp:moderation:write` | [#48996](https://github.com/discourse/discourse/pull/48996). Shared through `UnsuspendUser.unsuspend!`. Staff only; private conversation; mandatory approval; links `reviewable_id` in `UserHistory`. | Done |
 | Silence user | `discourse_silence_user`<br>`mcp:moderation:write` | A human reviewer acts after approval. | No change |
-| Unsilence user | `discourse_unsilence_user`<br>`mcp:moderation:write` | [#48996](https://github.com/discourse/discourse/pull/48996). Shared through `UnsilenceUser.unsilence!`. Staff only; private conversation; mandatory approval; links `reviewable_id` in `UserHistory`. | In review |
+| Unsilence user | `discourse_unsilence_user`<br>`mcp:moderation:write` | [#48996](https://github.com/discourse/discourse/pull/48996). Shared through `UnsilenceUser.unsilence!`. Staff only; private conversation; mandatory approval; links `reviewable_id` in `UserHistory`. | Done |
 
 #### PR 12: Group, tag group and account administration
 
